@@ -22,6 +22,13 @@ ERROR = json.dumps({"error": "El servicio de lectura respondió HTTP 404"})
 LEIDA = json.dumps({"error": None, "origen": {"valor": "Fontelo"}})
 
 
+@pytest.fixture(autouse=True)
+def _ahora_al_empezar_el_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``AHORA`` del import se queda atrás si la suite tarda: las alertas que sella la auditoría con el reloj
+    real parecerían posteriores a ``AHORA`` y la espera entre avisos no cuadraría. Cada test parte de la hora real."""
+    monkeypatch.setitem(globals(), "AHORA", ahora_utc())
+
+
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
     return settings.model_copy(update={"telegram_bot_token": TOKEN, "telegram_webhook_secret": "s",
