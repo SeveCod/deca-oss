@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block titulo %}DeCA de tercero · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<article class="detalle" {% if t.ruta_pdf and t.url_origen %}data-pdf-url="/terceros/{{ t.id }}/pdf" data-qr-url="/terceros/{{ t.id }}/qr.png"{% endif %}>
+  <div class="titulo-con-accion">
+    <h1>Emitido por {{ t.cargador or "emisor sin leer" }}</h1>
+    <span class="estado validacion-{{ t.validacion_estado }} grande">{{ VALIDACION[t.validacion_estado] }}</span>
+  </div>
+
+  {% if t.validacion_estado == "error" %}
+  <p class="error">Hay un problema con este DeCA: pide la corrección al emisor e importa su nueva versión. Su PDF no se modifica aquí.</p>
+  {% endif %}
+
+  <div class="qr-bloque">
+    {% if t.url_origen %}
+    <img class="qr" src="/terceros/{{ t.id }}/qr.png" alt="Código QR original del DeCA" width="320" height="320">
+    <p class="url-publica">{{ t.url_origen }}</p>
+    {% if usuario.rol != "oficina" %}
+    <p>{% for e in t.envios[:1] %}{{ e.origen or "?" }} → {{ e.destino or "?" }} · {% endfor %}{{ t.fecha_transporte|fecha }}</p>
+    {% endif %}
+    {% else %}
+    <p class="aviso">No se leyó el QR del PDF: enseña el PDF.</p>
+    {% endif %}
+    {% if t.ruta_pdf %}
+    <a class="boton grande" href="/terceros/{{ t.id }}/pdf" target="_blank" rel="noopener">Abrir PDF (copia guardada)</a>
+    {% else %}
+    <p class="aviso">La copia se purgó el {{ t.purgado_en|hora }} (13 meses).</p>
+    {% endif %}
+  </div>
+
+  {% if usuario.rol == "oficina" %}
+  <section class="tarjeta">
+    <h2>Comprobaciones</h2>
+    <ul class="comprobaciones">
+      {% for c in t.comprobaciones %}<li class="r-{{ c.resultado }}">{{ c.texto }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="tarjeta datos">
+    <h2>Datos leídos del PDF</h2>
+    <dl>
+      <dt>Cargador contractual</dt><dd>{{ t.cargador or "—" }}{% if t.cargador_nif %} · {{ t.cargador_nif }}{% endif %}{% if t.cargador_domicilio %}<br>{{ t.cargador_domicilio }}{% endif %}</dd>
+      <dt>Transportista efectivo</dt><dd>{{ t.transportista or "—" }}{% if t.transportista_nif %} · {{ t.transportista_nif }}{% endif %}</dd>
+      <dt>Fecha del transporte</dt><dd>{{ t.fecha_transporte|fecha or "—" }}</dd>
+      <dt>Tractora</dt><dd>{{ t.matricula_tractora or "—" }}</dd>
+      <dt>Semirremolque</dt><dd>{{ t.matricula_semirremolque or "—" }}</dd>
+      <dt>Autorización especial</dt><dd>{{ t.autorizacion_especial or "No aplica" }}</dd>
+      {% if t.observaciones %}<dt>Observaciones</dt><dd>{{ t.observaciones }}</dd>{% endif %}
+      <dt>Importado</dt><dd>{{ t.guardado_en|hora }} por {{ guardado_por.nombre }}</dd>
+      <dt>Conductor</dt><dd>{{ conductor.nombre if conductor else "Sin asignar" }}</dd>
+    </dl>
+    <h3>Envíos</h3>
+    <ol class="envios">
+      {% for e in t.envios %}
+      <li><strong>{{ e.origen or "?" }} → {{ e.destino or "?" }}</strong><br>{{ e.naturaleza or "" }} · {{ e.peso_o_magnitud or "" }}{% if e.numero_albaran %} · albarán {{ e.numero_albaran }}{% endif %}</li>
+      {% else %}<li>Sin envíos leídos.</li>{% endfor %}
+    </ol>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Asignar conductor</h2>
+    <form method="post" action="/terceros/{{ t.id }}/conductor" class="formulario en-fila">
+      <label>Conductor
+        <select name="conductor_id">
+          <option value="">Sin asignar</option>
+          {% for c in conductores %}<option value="{{ c.id }}" {% if c.id == t.conductor_id %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="boton" type="submit">Guardar</button>
+    </form>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

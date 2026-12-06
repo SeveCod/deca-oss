@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}DeCA de {{ cargador.razon_social }} · {{ settings.empresa_razon_social }}{% endblock %}
+{% block contenido %}
+<h1>DeCA de {{ cargador.razon_social }}</h1>
+<p>Ejemplar del cargador contractual (NIF {{ cargador.nif }}) de los documentos de control emitidos por
+  {{ settings.empresa_razon_social }} (art. 8 de la Orden FOM/2861/2012). Cada PDF se puede descargar
+  durante el periodo de conservación. Este enlace es privado: no lo compartas.</p>
+<div class="tabla-scroll">
+<table class="tabla">
+  <thead><tr><th>Número</th><th>Fecha</th><th>Origen → destino</th><th>Mercancía</th><th>Estado</th><th>PDF</th></tr></thead>
+  <tbody>
+  {% for d, e in lista %}
+  <tr>
+    <td>{{ d.numero }}{% if d.version > 1 %} v{{ d.version }}{% endif %}</td>
+    <td>{{ d.fecha_transporte|fecha }}</td>
+    <td>{% if e %}{{ e.origen }} → {{ e.destino }}{% endif %}</td>
+    <td>{% if e %}{{ e.naturaleza }}{% if e.peso_kg %} · {{ e.peso_kg|peso }} kg{% endif %}{% endif %}</td>
+    <td><span class="estado estado-{{ d.estado }}">{{ ESTADOS[d.estado] }}</span></td>
+    <td><a href="/c/{{ cargador.enlace_token }}/{{ d.id }}.pdf" rel="noreferrer">Descargar</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6">Aún no hay DeCA emitidos para este cargador.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

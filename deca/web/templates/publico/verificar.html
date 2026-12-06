@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Verificación del DeCA {{ deca.numero }} · {{ settings.empresa_razon_social }}{% endblock %}
+{% block contenido %}
+<h1>DeCA {{ deca.numero }}{% if deca.version > 1 %} · versión {{ deca.version }}{% endif %}</h1>
+{% if deca.estado == "anulado" %}
+<p><strong>Anulado.</strong> Este documento ya no es válido.</p>
+{% elif deca.estado == "sustituido" %}
+<p><strong>Sustituido.</strong> Existe una versión posterior (la {{ ultima }}); esta ya no es la vigente.</p>
+{% else %}
+<p><strong>Vigente.</strong> Es la versión {{ deca.version }}{% if ultima == deca.version %}, la última emitida{% endif %}.</p>
+{% endif %}
+<dl>
+  <dt>Emitido por</dt><dd>{{ settings.empresa_razon_social }}</dd>
+  <dt>Generado</dt><dd>{{ deca.generado_en|hora }}</dd>
+  <dt>Estado</dt><dd><span class="estado estado-{{ deca.estado }}">{{ ESTADOS[deca.estado] }}</span></dd>
+  <dt>Huella SHA-256 del PDF</dt><dd><code class="huella">{{ deca.hash_pdf }}</code></dd>
+</dl>
+<h2>Comprobar un PDF</h2>
+<p>Sube el PDF que tienes para ver si es exactamente el que se emitió.</p>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" name="pdf" accept="application/pdf" required>
+  <button type="submit">Comprobar</button>
+</form>
+{% if coincide is true %}
+<p><strong>Coincide:</strong> el PDF es idéntico al emitido.</p>
+{% elif coincide is false %}
+<p><strong>No coincide:</strong> este PDF no es el emitido (o se ha modificado).</p>
+{% endif %}
+{% endblock %}

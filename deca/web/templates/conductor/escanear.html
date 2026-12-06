@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Enlace o QR del DeCA · {{ APP_NOMBRE }}{% endblock %}
+{% block clase_body %}modo-movil{% endblock %}
+{% block contenido %}
+<section class="escaner" data-escaner data-telefono="{{ settings.oficina_telefono }}">
+  <h1>Enlace o QR del DeCA</h1>
+  <p class="pequeno" data-estado-escaner>Apunta la cámara al QR del DeCA del consignatario.</p>
+  <video data-video playsinline muted></video>
+  <canvas data-lienzo class="oculto"></canvas>
+  <p><button class="boton grande" type="button" data-empezar>Abrir cámara</button></p>
+  <p class="pequeno">
+    <label class="enlace">Hacer foto del QR<input class="oculto" type="file" accept="image/*" capture="environment" data-foto></label>
+    · <button class="enlace" type="button" data-pegar>Pegar enlace</button>
+  </p>
+  <form class="formulario oculto" data-form-enlace>
+    <label>Enlace del DeCA <input type="url" name="url" inputmode="url" placeholder="https://…" required></label>
+    <button class="boton grande" type="submit">Importar</button>
+  </form>
+</section>
+<div class="resultado oculto" data-resultado role="alert"></div>
+<script src="/static/lib/jsQR.js" defer></script>
+<script src="/static/escaner.js" defer></script>
+{% endblock %}

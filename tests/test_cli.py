@@ -1,0 +1,183 @@
+"""CLI ``python -m deca`` ejecutado in-process con ``main(argv)``; sin red."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+import respx
+
+from deca import __main__ as cli
+from deca.auth import verify_pin
+from deca.config import Settings
+from deca.db import VERSION_ESQUEMA
+from deca.models import Deca, Usuario
+from deca.tiempo import a_madrid, ahora_utc, iso_utc
+
+
+@pytest.fixture
+def entorno(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Aísla ``Settings()``: sin .env (cwd temporal) y con el data_dir en tmp_path."""
+    monkeypatch.chdir(tmp_path)
+    for var in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("SECRET_KEY", "clave-de-pruebas-suficientemente-larga")
+    return tmp_path / "data"
+
+
+def _bd(data: Path) -> sqlite3.Connection:
+    c = sqlite3.connect(data / "deca.sqlite")
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def test_migrate_crea_la_bd(entorno: Path) -> None:
+    assert cli.main(["migrate"]) == 0
+    c = _bd(entorno)
+    assert c.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA
+    assert c.execute("SELECT COUNT(*) FROM decas").fetchone()[0] == 0
+    c.close()
+    assert cli.main(["migrate"]) == 0  # idempotente
+
+
+def test_crear_usuario(entorno: Path) -> None:
+    assert cli.main(["crear-usuario", "--usuario", "Admin", "--rol", "oficina", "--pin", "1234"]) == 0
+    c = _bd(entorno)
+    fila = c.execute("SELECT usuario, nombre, rol, pin_hash FROM usuarios").fetchone()
+    assert (fila["usuario"], fila["nombre"], fila["rol"]) == ("admin", "Admin", "oficina")
+    assert verify_pin("1234", fila["pin_hash"])
+    c.close()
+
+
+def test_crear_usuario_duplicado_o_pin_malo_sale_con_1(entorno: Path) -> None:
+    assert cli.main(["crear-usuario", "--usuario", "admin", "--rol", "oficina", "--pin", "1234"]) == 0
+    assert cli.main(["crear-usuario", "--usuario", "admin", "--rol", "conductor", "--pin", "5678"]) == 1
+    assert cli.main(["crear-usuario", "--usuario", "otro", "--rol", "conductor", "--pin", "12"]) == 1
+    c = _bd(entorno)
+    assert [r[0] for r in c.execute("SELECT usuario FROM usuarios")] == ["admin"]
+    c.close()
+
+
+def test_uso_incorrecto_sale_con_2(entorno: Path) -> None:
+    with pytest.raises(SystemExit) as e:
+        cli.main(["crear-usuario", "--usuario", "x", "--rol", "jefe"])
+    assert e.value.code == 2
+
+
+def test_tarea_diaria_entrega_y_retira_url_vencida(
+    entorno: Path, settings: Settings, conn: sqlite3.Connection, deca_generado: Callable[..., Deca],
+) -> None:
+    # La BD y los PDF de las fixtures viven en tmp_path/data, el mismo DATA_DIR del entorno del CLI
+    assert settings.data_dir == entorno
+    hoy = a_madrid(ahora_utc()).date()
+    vencido = deca_generado(fecha_transporte=hoy - timedelta(days=settings.dias_entrega_automatica))
+    # Mediodía de Madrid del día límite: «ahora − N días» en UTC cambia de día de Madrid de noche y con el
+    # cambio de hora (falló el 26-10-2026 a las 23 h, al día siguiente del paso a horario de invierno)
+    creado = datetime.combine(hoy - timedelta(days=settings.dias_entrega_automatica), time(12),
+                              tzinfo=ZoneInfo(settings.zona_horaria))
+    conn.execute("UPDATE decas SET creado_en = ? WHERE id = ?", (iso_utc(creado), vencido.id))
+    vigente = deca_generado(fecha_transporte=hoy)
+    assert (settings.data_dir / "public" / f"{vencido.uuid_url}.pdf").exists()
+
+    assert cli.main(["tarea-diaria"]) == 0
+
+    filas = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT id, url_activa, estado FROM decas")}
+    assert filas[vencido.id] == (0, "entregado") and filas[vigente.id] == (1, "generado")
+    assert not (settings.data_dir / "public" / f"{vencido.uuid_url}.pdf").exists()
+    assert (settings.data_dir / "public" / f"{vigente.uuid_url}.pdf").exists()
+
+
+def test_backup_crea_copia_legible(
+    entorno: Path, tmp_path: Path, conn: sqlite3.Connection, usuario_oficina: Usuario
+) -> None:
+    destino = tmp_path / "copias"
+    assert cli.main(["backup", "--destino", str(destino)]) == 0
+    copias = list(destino.glob("deca-*.sqlite"))
+    assert len(copias) == 1
+    c = sqlite3.connect(copias[0])
+    assert c.execute("SELECT usuario FROM usuarios").fetchall() == [("ana",)]
+    c.close()
+    # deja latido para `vigilar` (en la BD de la app, no en la copia)
+    assert conn.execute("SELECT COUNT(*) FROM auditoria WHERE accion = 'copia_bd'").fetchone()[0] == 1
+
+
+def test_backup_sin_bd_sale_con_1(entorno: Path, tmp_path: Path) -> None:
+    destino = tmp_path / "copias"
+    assert cli.main(["backup", "--destino", str(destino)]) == 1
+    assert not destino.exists() or not list(destino.glob("*.sqlite"))
+
+
+def test_telegram_cola_sin_token_no_hace_red_ni_toca_la_cola(
+    entorno: Path, settings: Settings, conn: sqlite3.Connection, usuario_oficina: Usuario
+) -> None:
+    conn.execute(
+        "INSERT INTO notificaciones (chat_id, usuario_id, tipo, estado, proximo_intento_en, creado_en)"
+        " VALUES ('1', ?, 'generado', 'pendiente', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')",
+        (usuario_oficina.id,),
+    )
+    with respx.mock(assert_all_called=False) as router:  # cualquier petición no mockeada lanzaría
+        assert cli.main(["telegram-cola"]) == 0
+        assert not router.calls
+    fila = conn.execute("SELECT estado, intentos FROM notificaciones").fetchone()
+    assert tuple(fila) == ("pendiente", 0)
+
+
+@pytest.mark.parametrize("comando", [["telegram-webhook"], ["telegram-probar", "--usuario", "ana"]])
+def test_telegram_sin_token_falla_sin_red(entorno: Path, comando: list[str]) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        assert cli.main(comando) == 1
+        assert not router.calls
+
+
+def test_releer_tercero_solo_con_usuario_de_oficina(entorno: Path) -> None:
+    assert cli.main(["migrate"]) == 0
+    assert cli.main(["crear-usuario", "--usuario", "lucia", "--rol", "conductor", "--pin", "5678"]) == 0
+    assert cli.main(["releer-tercero", "--id", "1", "--usuario", "lucia"]) == 1
+    assert cli.main(["releer-tercero", "--id", "1", "--usuario", "nadie"]) == 1
+
+
+def test_version_sin_configuracion_valida(entorno: Path, monkeypatch: pytest.MonkeyPatch,
+                                          capsys: pytest.CaptureFixture[str]) -> None:
+    import deca
+
+    monkeypatch.setenv("DECA_EXPORT_TOKEN", "corto")  # configuración inválida: --version no la lee
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--version"])
+    assert e.value.code == 0 and deca.__version__ in capsys.readouterr().out
+
+
+def test_estado_informa_version_empresa_y_telegram(entorno: Path, monkeypatch: pytest.MonkeyPatch,
+                                                   capsys: pytest.CaptureFixture[str]) -> None:
+    import deca
+
+    assert cli.main(["estado"]) == 0
+    salida = capsys.readouterr().out
+    assert f"version: {deca.__version__}" in salida
+    assert "empresa_completa: no" in salida and "telegram: no" in salida and "lectura_fotos: no" in salida
+    for k, v in {"EMPRESA_RAZON_SOCIAL": "T. Ejemplo", "EMPRESA_NIF": "B00000000", "EMPRESA_DOMICILIO": "Calle 1",
+                 "TELEGRAM_BOT_TOKEN": "1:abc", "TELEGRAM_WEBHOOK_SECRET": "s" * 32}.items():
+        monkeypatch.setenv(k, v)
+    assert cli.main(["estado"]) == 0
+    salida = capsys.readouterr().out
+    assert "empresa_completa: sí" in salida and "telegram: sí" in salida
+    assert "1:abc" not in salida and "s" * 32 not in salida
+
+
+def test_lo_que_crea_la_cli_no_es_legible_para_otros(entorno: Path) -> None:
+    """Con systemd, `sudo -u deca python -m deca …` hereda umask 022: la BD nacería 0644. La CLI fija 027."""
+    import os
+
+    anterior = os.umask(0o022)
+    try:
+        assert cli.main(["migrate"]) == 0
+        nuevo = os.umask(0o022)
+    finally:
+        os.umask(anterior)
+    bd = entorno / "deca.sqlite"
+    assert bd.stat().st_mode & 0o007 == 0
+    assert nuevo == 0o027

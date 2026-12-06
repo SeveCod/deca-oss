@@ -1,0 +1,31 @@
+# /etc/systemd/system/deca.service — DeCA (FastAPI + uvicorn) en 127.0.0.1:8010, detrás de nginx
+[Unit]
+Description=DeCA (FastAPI/uvicorn en 127.0.0.1:8010)
+After=network.target
+
+[Service]
+Type=simple
+User=deca
+Group=deca
+WorkingDirectory=/opt/deca
+EnvironmentFile=/opt/deca/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/deca/.venv/bin/python -m uvicorn deca.web.app:app --host 127.0.0.1 --port 8010 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=5s
+# 0027: fotos, archivo y copias de terceros no son legibles por otros usuarios de la máquina.
+# Los PDF públicos se escriben con chmod 0644 explícito para que nginx los sirva; los directorios
+# de la ruta hasta data/public se preparan a mano con 711/755 (docs/INSTALL.md).
+UMask=0027
+# Endurecimiento (no verificado en esta copia del repo con un systemd real: comprueba que arranca tras copiarla).
+# La app solo escribe en /opt/deca (data, logs); el sistema y /home quedan de solo lectura para ella.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

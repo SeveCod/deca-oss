@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Nuevo DeCA · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<h1>Nuevo DeCA</h1>
+<section class="tarjeta">
+  <h2>Con fotos de los albaranes</h2>
+  {% if sin_clave %}
+  <p class="aviso">La lectura automática no está configurada: la foto se guarda como prueba adjunta y rellenas los datos a mano.</p>
+  {% else %}
+  <p>Una foto por albarán, hasta {{ max_fotos }} del mismo viaje. La app lee los datos y tú los revisas.
+    Si el albarán lleva el QR del DeCA del cargador, se guarda ese y no se genera otro.</p>
+  {% endif %}
+  <form method="post" action="/decas/nuevo/foto" enctype="multipart/form-data" class="formulario" data-espera>
+    <label class="boton grande archivo">Hacer o elegir fotos
+      <input type="file" name="fotos" accept="image/*" capture="environment" multiple required data-max="{{ max_fotos }}">
+    </label>
+    <p class="pequeno" data-nombres></p>
+    {% if reintento_qr %}
+    <label class="pequeno"><input type="checkbox" name="sin_qr" value="1"> Seguir sin comprobar el QR (no es un DeCA)</label>
+    {% endif %}
+    <button type="submit" class="boton grande">Subir y leer</button>
+    <p class="pequeno oculto" data-mensaje-espera>Leyendo los albaranes… puede tardar hasta un minuto.</p>
+  </form>
+</section>
+<section class="tarjeta">
+  <h2>A mano</h2>
+  <form method="post" action="/decas/nuevo/manual">
+    <button type="submit" class="boton grande secundario">Rellenar a mano</button>
+  </form>
+</section>
+{% endblock %}

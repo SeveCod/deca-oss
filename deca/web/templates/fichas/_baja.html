@@ -1,0 +1,10 @@
+{# Botón de baja / reactivación de una fila de ficha: requiere `base` y `item` #}
+{% if item.activo %}
+<form method="post" action="{{ base }}/{{ item.id }}/baja" class="en-linea">
+  <button type="submit" class="enlace peligro">Dar de baja</button>
+</form>
+{% else %}
+<form method="post" action="{{ base }}/{{ item.id }}/reactivar" class="en-linea">
+  <button type="submit" class="enlace">Reactivar</button>
+</form>
+{% endif %}

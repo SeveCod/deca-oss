@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123c69">
+  <title>{% block titulo %}{{ APP_NOMBRE }}{% endblock %}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css?v={{ ESTATICOS_V }}">
+  <script src="/static/app.js?v={{ ESTATICOS_V }}" defer></script>
+</head>
+<body class="{% block clase_body %}{% if movil %}modo-movil{% endif %}{% endblock %}">
+  <header class="cabecera">
+    <a class="marca" href="/">{{ APP_NOMBRE }}</a>
+    {% if usuario %}
+    <nav class="menu">
+      {% if usuario.rol == "oficina" %}
+        <a href="/decas">DeCA</a>
+        <a href="/terceros">Terceros</a>
+        <a href="/cargadores">Cargadores</a>
+        <a href="/vehiculos">Vehículos</a>
+        <a href="/usuarios">Usuarios</a>
+      {% else %}
+        <a href="/conductor">Mis DeCA</a>
+      {% endif %}
+      <a href="/mi-telegram">{{ "Telegram" if usuario.telegram_chat_id else "Vincular Telegram" }}</a>
+      <a class="nuevo" href="/decas/nuevo">+ Nuevo</a>
+      <form method="post" action="/logout" class="en-linea">
+        <button type="submit" class="enlace" title="Salir ({{ usuario.nombre }})">Salir</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+  {% if not settings.empresa_completa %}
+  <div class="aviso aviso-config" role="alert">Faltan razón social, NIF o domicilio del transportista en la configuración</div>
+  {% endif %}
+  <main class="contenido">
+    {% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

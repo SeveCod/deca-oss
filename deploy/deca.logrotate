@@ -1,0 +1,13 @@
+# Rotación de los logs del cron de DeCA (instalación con systemd). Copiar a /etc/logrotate.d/deca.
+# copytruncate: el cron abre el fichero en cada pasada (>>), no hace falta avisar a ningún proceso.
+/opt/deca/logs/*.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su deca deca
+    create 0640 deca deca
+}

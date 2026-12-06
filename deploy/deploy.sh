@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Actualiza una instalación de DeCA con systemd (docs/INSTALL.md). Se ejecuta como root en el servidor:
+#   sudo bash /opt/deca/deploy/deploy.sh
+#
+# Pasos: git pull --ff-only → dependencias → copia de la BD → migraciones → reinicio → /healthz.
+# El servidor solo consume git: si hay commits locales o divergencia, se para sin desplegar.
+# No toca nginx, cron ni systemd: si cambian los ficheros de deploy/, cópialos a mano.
+set -euo pipefail
+
+APP="${DECA_APP_DIR:-/opt/deca}"
+USUARIO="${DECA_USER:-deca}"
+BACKUPS="${DECA_BACKUP_DIR:-/opt/backups/deca}"
+PUERTO="${DECA_PORT:-8010}"
+VENV="$APP/.venv"
+
+if [[ $EUID -ne 0 ]]; then
+    echo "deploy.sh debe ejecutarse como root" >&2
+    exit 1
+fi
+
+echo "[deploy] git pull --ff-only"
+if ! sudo -u "$USUARIO" git -C "$APP" pull --ff-only --quiet; then
+    echo "git pull --ff-only falló (divergencia o cambios locales): resolver a mano, no se ha desplegado nada" >&2
+    exit 1
+fi
+
+echo "[deploy] dependencias"
+sudo -u "$USUARIO" "$VENV/bin/pip" install -q -r "$APP/requirements.txt"
+
+echo "[deploy] copia de la BD antes de migrar"
+if [[ -f "$APP/data/deca.sqlite" ]]; then
+    install -d -o "$USUARIO" -g "$USUARIO" -m 700 "$BACKUPS"
+    # cd a la app: Settings lee .env del directorio de trabajo (sudo no carga EnvironmentFile)
+    sudo -u "$USUARIO" bash -c "cd '$APP' && '$VENV/bin/python' -m deca backup --destino '$BACKUPS'" \
+        || { echo "la copia previa falló: no se migra" >&2; exit 1; }
+fi
+
+echo "[deploy] migraciones"
+sudo -u "$USUARIO" bash -c "cd '$APP' && '$VENV/bin/python' -m deca migrate"
+
+echo "[deploy] reinicio del servicio"
+systemctl restart deca
+
+echo "[deploy] esperando /healthz"
+ok=0
+for _ in $(seq 1 15); do
+    if curl -fsS "http://127.0.0.1:$PUERTO/healthz" >/dev/null 2>&1; then
+        ok=1
+        break
+    fi
+    sleep 1
+done
+if [[ $ok -ne 1 ]]; then
+    echo "/healthz no responde tras 15 s: revisar 'journalctl -u deca -n 50'" >&2
+    exit 1
+fi
+curl -fsS "http://127.0.0.1:$PUERTO/healthz"
+echo
+echo "[deploy] OK, desplegado $(sudo -u "$USUARIO" git -C "$APP" rev-parse --short HEAD)"
+echo "[deploy] si usas el bot de Telegram: cd $APP && sudo -u $USUARIO .venv/bin/python -m deca telegram-webhook"

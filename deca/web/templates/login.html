@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<section class="tarjeta estrecha">
+  <h1>Entrar</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login" class="formulario">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Usuario
+      <input name="usuario" value="{{ login }}" autocomplete="username" autocapitalize="none" required autofocus>
+    </label>
+    <label>PIN
+      <input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="boton grande">Entrar</button>
+  </form>
+</section>
+{% endblock %}

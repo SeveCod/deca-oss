@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}DeCA de terceros · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<div class="titulo-con-accion">
+  <h1>DeCA de terceros</h1>
+  <a class="boton" href="/conductor/escanear">Importar por enlace o QR</a>
+</div>
+{% if avisos_fallidos %}
+<div class="error" role="alert">
+  <strong>{{ avisos_fallidos|length }} aviso(s) de Telegram sin entregar tras 5 intentos.</strong>
+  <ul>{% for n in avisos_fallidos[:5] %}<li>{{ n.tipo }} · chat {{ n.chat_id }} · {{ n.creado_en|hora }} · {{ n.ultimo_error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<div class="tabla-scroll">
+<table class="tabla">
+  <thead><tr><th>Validación</th><th>Emitido por</th><th>Transporte</th><th>Origen → destino</th><th>Tractora</th><th>Conductor</th><th>Importado</th></tr></thead>
+  <tbody>
+  {% for t in lista %}
+  <tr>
+    <td><span class="estado validacion-{{ t.validacion_estado }}">{{ VALIDACION[t.validacion_estado] }}</span></td>
+    <td><a href="/terceros/{{ t.id }}">{{ t.cargador or "Sin leer" }}</a></td>
+    <td>{{ t.fecha_transporte|fecha }}</td>
+    <td>{% for e in t.envios[:1] %}{{ e.origen or "?" }} → {{ e.destino or "?" }}{% endfor %}</td>
+    <td>{{ t.matricula_tractora or "" }}</td>
+    <td>{{ conductores.get(t.conductor_id, "—") }}</td>
+    <td>{{ t.guardado_en|hora }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7">Todavía no hay DeCA de terceros.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

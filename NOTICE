@@ -1,0 +1,47 @@
+DeCA
+Copyright (C) 2026 Colaboradores de DeCA
+
+Este programa es software libre: puede redistribuirlo y/o modificarlo bajo los términos de la
+GNU Affero General Public License publicada por la Free Software Foundation, versión 3
+(AGPL-3.0-only). Se distribuye SIN NINGUNA GARANTÍA. Véase LICENSE.
+
+Este software no es asesoramiento jurídico.
+
+-------------------------------------------------------------------------------------------------
+Componentes de terceros incluidos en este repositorio
+-------------------------------------------------------------------------------------------------
+
+jsQR 1.4.0
+  Fichero:  deca/web/static/lib/jsQR.js (copia sin modificar del paquete de npm, con una cabecera
+            de comentario que indica su origen y licencia)
+  Origen:   https://github.com/cozmo/jsQR
+  Licencia: Apache License 2.0 (texto completo en LICENSES/Apache-2.0.txt)
+  Copyright de sus autores. El repositorio original no incluye fichero NOTICE.
+
+-------------------------------------------------------------------------------------------------
+Dependencias de ejecución (se instalan aparte desde PyPI; no se incluyen en este repositorio)
+-------------------------------------------------------------------------------------------------
+Versiones fijadas en uv.lock / requirements.txt. Licencias según los metadatos de cada paquete.
+
+  fastapi              MIT
+  starlette            BSD-3-Clause
+  uvicorn[standard]    BSD-3-Clause   (httptools MIT, uvloop MIT/Apache-2.0, watchfiles MIT,
+                                       websockets BSD-3-Clause, python-dotenv BSD-3-Clause,
+                                       pyyaml MIT, click BSD-3-Clause, h11 MIT)
+  jinja2               BSD-3-Clause   (markupsafe BSD-3-Clause)
+  python-multipart     Apache-2.0
+  itsdangerous         BSD-3-Clause
+  pydantic             MIT            (pydantic-core MIT, annotated-types MIT,
+                                       typing-inspection MIT, typing-extensions PSF-2.0)
+  pydantic-settings    MIT
+  reportlab            BSD
+  pypdf                BSD-3-Clause
+  qrcode               BSD
+  pillow               MIT-CMU (HPND)
+  httpx                BSD-3-Clause   (httpcore BSD-3-Clause, anyio MIT, idna BSD-3-Clause,
+                                       certifi MPL-2.0)
+  zxing-cpp            Apache-2.0
+  Otras transitivas:   annotated-doc MIT, charset-normalizer MIT, opentelemetry-api Apache-2.0,
+                       colorama BSD-3-Clause (solo Windows)
+
+Dependencias solo de desarrollo (no se distribuyen): pytest (MIT), respx (BSD-3-Clause).

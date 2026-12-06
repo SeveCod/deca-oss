@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<div class="titulo-con-accion">
+  <h1>Usuarios</h1>
+  <a class="boton" href="/usuarios/nuevo">+ Nuevo usuario</a>
+</div>
+<div class="tabla-scroll">
+<table class="tabla">
+  <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Vehículo habitual</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for item in lista %}
+  <tr class="{% if not item.activo %}inactivo{% endif %}">
+    <td>{{ item.nombre }}</td><td>{{ item.usuario }}</td><td>{{ item.rol|capitalize }}</td>
+    <td>{{ matriculas.get(item.vehiculo_habitual_id, "—") }}</td>
+    <td>{{ "Activo" if item.activo else "De baja" }}</td>
+    <td class="acciones-fila"><a href="/usuarios/{{ item.id }}/editar">Editar</a>
+      {% if item.id != usuario.id %}{% set base = "/usuarios" %}{% include "fichas/_baja.html" %}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

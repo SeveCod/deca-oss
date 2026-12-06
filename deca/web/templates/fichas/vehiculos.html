@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Vehículos · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<div class="titulo-con-accion">
+  <h1>Vehículos</h1>
+  <a class="boton" href="/vehiculos/nuevo">+ Nuevo vehículo</a>
+</div>
+<div class="tabla-scroll">
+<table class="tabla">
+  <thead><tr><th>Matrícula</th><th>Tipo</th><th>Autorización especial</th><th>Cargador por defecto</th><th>Destino por defecto</th><th>Semirremolque por defecto</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for item in lista %}
+  <tr class="{% if not item.activo %}inactivo{% endif %}">
+    <td>{{ item.matricula }}</td><td>{{ tipos[item.tipo] }}</td><td>{{ item.autorizacion_especial or "—" }}</td>
+    <td>{{ cargadores.get(item.cargador_defecto_id, "—") if item.cargador_defecto_id else "—" }}</td><td>{{ item.destino_defecto or "—" }}</td><td>{{ item.semirremolque_defecto or "—" }}</td>
+    <td>{{ "Activo" if item.activo else "De baja" }}</td>
+    <td class="acciones-fila"><a href="/vehiculos/{{ item.id }}/editar">Editar</a>
+      {% set base = "/vehiculos" %}{% include "fichas/_baja.html" %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8">Aún no hay vehículos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

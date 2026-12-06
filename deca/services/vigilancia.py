@@ -1,0 +1,134 @@
+"""Vigilancia: avisa a oficina por Telegram cuando la lectura de albaranes falla en bloque o se repite, y cuando
+la tarea diaria o la copia de la BD llevan más de un día sin ejecutarse.
+
+`/healthz` no la ve (el 20-10-2026 la lectura estuvo caída casi 2 h con la web en 200). Se deduce de las
+propias fotos: sin tablas nuevas, y la auditoría (append-only) hace de memoria para no repetir el aviso
+antes de ``ESPERA_MIN``. Nivel, no flanco: mientras siga roto, vuelve a avisar cada ``ESPERA_MIN``.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from datetime import datetime, timedelta
+
+from deca.config import Settings
+from deca.services import auditoria, notificaciones, telegram
+from deca.services.tareas import ACCION_COPIA, ACCION_TAREA_DIARIA
+from deca.tiempo import ahora_utc, iso_utc, parse_iso
+
+log = logging.getLogger("deca.vigilancia")
+
+FOTOS_FALLIDAS = 3  # fotos seguidas sin lectura útil
+VENTANA_LECTURA_MIN = 60  # solo cuentan las fotos de la última hora
+BORRADORES_REPETIDOS = 3  # borradores abiertos por la misma persona...
+VENTANA_REPETIDOS_MIN = 15  # ...en este tiempo: está reintentando sin que funcione
+ESPERA_MIN = 30
+HORAS_SIN_TAREA = 26  # tarea diaria y copia: una vez al día, con margen
+ESPERA_TAREAS_MIN = 360  # mientras sigan sin correr, recordatorio cada 6 h (no cada 30 min)
+ACCION = "alerta_vigilancia"
+
+_SIN_LECTURA = "(f.extraccion_json IS NULL OR json_extract(f.extraccion_json, '$.error') IS NOT NULL)"
+
+
+def _hace(ahora: datetime, minutos: int) -> str:
+    return iso_utc(ahora - timedelta(minutes=minutos))
+
+
+def lectura_fallida(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    """Las últimas ``FOTOS_FALLIDAS`` fotos de la última hora, todas sin lectura útil."""
+    filas = conn.execute(
+        f"SELECT {_SIN_LECTURA} AS fallo, json_extract(f.extraccion_json, '$.error') AS error FROM fotos f "
+        "WHERE f.subido_en >= ? ORDER BY f.id DESC LIMIT ?",
+        (_hace(ahora, VENTANA_LECTURA_MIN), FOTOS_FALLIDAS),
+    ).fetchall()
+    if len(filas) < FOTOS_FALLIDAS or not all(f["fallo"] for f in filas):
+        return None
+    causa = filas[0]["error"] or "sin lectura"
+    return f"La lectura de albaranes falla: las últimas {FOTOS_FALLIDAS} fotos no se han podido leer ({causa})."
+
+
+def reintentos(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    """Una persona con ``BORRADORES_REPETIDOS`` borradores abiertos en ``VENTANA_REPETIDOS_MIN`` minutos."""
+    fila = conn.execute(
+        "SELECT u.nombre AS nombre, COUNT(DISTINCT f.deca_id) AS n FROM fotos f "
+        "JOIN decas d ON d.id = f.deca_id AND d.estado = 'borrador' JOIN usuarios u ON u.id = f.subido_por "
+        "WHERE f.subido_en >= ? GROUP BY f.subido_por HAVING n >= ? ORDER BY n DESC LIMIT 1",
+        (_hace(ahora, VENTANA_REPETIDOS_MIN), BORRADORES_REPETIDOS),
+    ).fetchone()
+    if fila is None:
+        return None
+    return (f"{fila['nombre']} ha abierto {fila['n']} borradores en {VENTANA_REPETIDOS_MIN} min: "
+            "puede que repita fotos porque la lectura no le funciona.")
+
+
+def ultima_ejecucion(conn: sqlite3.Connection, accion: str) -> datetime | None:
+    fila = conn.execute("SELECT MAX(fecha_hora) FROM auditoria WHERE accion = ?", (accion,)).fetchone()
+    return parse_iso(fila[0]) if fila and fila[0] else None
+
+
+def _sin_ejecutar(conn: sqlite3.Connection, ahora: datetime, accion: str) -> str | None:
+    """Fecha de la última ejecución si pasa de ``HORAS_SIN_TAREA``. Sin ninguna, cuenta desde el primer usuario
+    (una instalación nueva tiene un día de margen); sin usuarios, nada."""
+    desde = ultima_ejecucion(conn, accion)
+    if desde is None:
+        fila = conn.execute("SELECT MIN(creado_en) FROM usuarios").fetchone()
+        if not fila or not fila[0]:
+            return None
+        inicio = parse_iso(fila[0])
+        return "nunca" if ahora - inicio > timedelta(hours=HORAS_SIN_TAREA) else None
+    return iso_utc(desde) if ahora - desde > timedelta(hours=HORAS_SIN_TAREA) else None
+
+
+def tarea_diaria_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    cuando = _sin_ejecutar(conn, ahora, ACCION_TAREA_DIARIA)
+    if cuando is None:
+        return None
+    return (f"La tarea diaria no se ejecuta desde {cuando} (UTC): no se retiran las URL públicas vencidas ni se "
+            "purga lo que supera la retención. Revisa el cron o el servicio de tareas.")
+
+
+def copia_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    cuando = _sin_ejecutar(conn, ahora, ACCION_COPIA)
+    if cuando is None:
+        return None
+    return f"No hay copia de la BD desde {cuando} (UTC). Revisa la orden backup (cron o servicio de tareas)."
+
+
+_REGLAS = {"lectura": lectura_fallida, "reintentos": reintentos, "tarea_diaria": tarea_diaria_parada,
+           "copia": copia_parada}
+_ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN}
+
+
+def _avisado_hace_poco(conn: sqlite3.Connection, clave: str, ahora: datetime) -> bool:
+    fila = conn.execute(
+        "SELECT 1 FROM auditoria WHERE accion = ? AND fecha_hora >= ? AND json_extract(despues_json, '$.clave') = ?",
+        (ACCION, _hace(ahora, _ESPERAS_MIN.get(clave, ESPERA_MIN)), clave),
+    ).fetchone()
+    return fila is not None
+
+
+def vigilar(conn: sqlite3.Connection, settings: Settings, ahora: datetime | None = None) -> list[str]:
+    """Evalúa las reglas y avisa a oficina de las que salten (salvo las ya avisadas hace poco).
+
+    Devuelve los mensajes enviados. Si ningún chat lo recibe, no se anota y se reintenta en la siguiente pasada.
+    """
+    ahora = ahora or ahora_utc()
+    enviados: list[str] = []
+    chats: list[str] | None = None
+    for clave, regla in _REGLAS.items():
+        mensaje = regla(conn, ahora)
+        if mensaje is None or _avisado_hace_poco(conn, clave, ahora):
+            continue
+        log.warning("Vigilancia (%s): %s", clave, mensaje)
+        if not settings.telegram_activo:
+            continue
+        if chats is None:
+            chats = [c for _, c in notificaciones.destinatarios(conn, settings, None)]
+        texto = f"⚠️ DeCA: {mensaje}"
+        # sum, no any: any cortocircuita y dejaría sin aviso a los demás chats
+        if sum(telegram.enviar_mensaje(settings, chat, texto) for chat in chats):
+            auditoria.registrar(conn, deca_id=None, accion=ACCION, usuario=None, antes=None,
+                                despues={"clave": clave, "mensaje": mensaje})
+            enviados.append(mensaje)
+    return enviados

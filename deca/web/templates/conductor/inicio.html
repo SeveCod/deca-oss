@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block titulo %}Mis DeCA · {{ APP_NOMBRE }}{% endblock %}
+{% block clase_body %}modo-movil{% endblock %}
+{% block contenido %}
+<h1>Mis DeCA de hoy <small>{{ hoy|fecha }}</small></h1>
+<p><a class="boton grande" href="/decas/nuevo">Foto del albarán</a></p>
+<p class="pequeno"><a href="/conductor/escanear">Tengo el enlace o el QR del DeCA</a></p>
+{% macro tarjeta(d) %}
+<a class="tarjeta-deca" href="{{ '/decas/%d/editar'|format(d.id) if d.estado == 'borrador' else '/decas/%d'|format(d.id) }}"
+   {%- if d.url_activa %} data-offline data-pdf-url="/d/{{ d.uuid_url }}.pdf" data-qr-url="/qr/{{ d.uuid_url }}.png"{% endif %}>
+  <span class="estado estado-{{ d.estado }}">{{ ESTADOS[d.estado] }}</span>
+  <strong class="numero">{{ d.numero if d.tiene_numero else "Borrador sin generar" }}{% if d.version > 1 %} v{{ d.version }}{% endif %}</strong>
+  <span>{{ d.matricula_tractora }} · {{ d.fecha_transporte|fecha }}</span>
+  {% if d.generado_en %}<span class="pequeno">Emitido {{ d.generado_en|hora }}</span>{% endif %}
+  {% for e in envios.get(d.id, []) %}<span>{{ e.origen }} → {{ e.destino }}</span>{% endfor %}
+  <span class="pequeno">{{ cargadores.get(d.cargador_id, "") }}</span>
+</a>
+{% endmacro %}
+<div class="tarjetas">
+  {% for d in de_hoy %}{{ tarjeta(d) }}{% else %}<p>No tienes DeCA para hoy.</p>{% endfor %}
+</div>
+{% if ajenos %}
+<h2>DeCA de terceros</h2>
+<div class="tarjetas">
+  {% for t in ajenos %}
+  <a class="tarjeta-deca" href="/terceros/{{ t.id }}" data-offline
+     {%- if t.ruta_pdf and t.url_origen %} data-pdf-url="/terceros/{{ t.id }}/pdf" data-qr-url="/terceros/{{ t.id }}/qr.png"{% endif %}>
+    <span class="estado validacion-{{ t.validacion_estado }}">{{ VALIDACION[t.validacion_estado] }}</span>
+    <strong class="numero">Emitido por {{ t.cargador or "emisor sin leer" }}</strong>
+    {% if t.matricula_tractora or t.fecha_transporte %}<span>{{ t.matricula_tractora or "" }} · {{ t.fecha_transporte|fecha }}</span>{% endif %}
+    {% for e in t.envios[:1] %}<span>{{ e.origen or "?" }} → {{ e.destino or "?" }}</span>{% endfor %}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% if anteriores %}
+<h2>Sin cerrar de otros días</h2>
+<div class="tarjetas">
+  {% for d in anteriores %}{{ tarjeta(d) }}{% endfor %}
+</div>
+{% endif %}
+<p><a href="/decas">Ver todos mis DeCA</a></p>
+{% endblock %}

@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block titulo %}{{ "Modificar" if modo == "modificar" else "Revisar" }} DeCA · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+{% set conf = confianza %}
+{# Bajo cada campo de una línea: nota del aviso de coherencia y botón de sugerencia (solo rellena si se pulsa) #}
+{% macro revision(campo, av, sg) -%}
+  {% if av[campo] %}<span class="aviso-campo" data-aviso-nota>{{ av[campo] }}</span>{% endif %}
+  {% if sg[campo] %}<button type="button" class="sugerencia" data-sugerencia="{{ sg[campo] }}">¿{{ sg[campo] }}?</button>{% endif %}
+{%- endmacro %}
+<h1>{% if modo == "modificar" %}Modificar DeCA {{ deca.numero }} v{{ deca.version }}{% else %}Revisar borrador{% endif %}</h1>
+
+{% if errores %}
+<div class="error" role="alert">
+  <p><strong>No se puede continuar:</strong></p>
+  <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if modo == "editar" %}
+  {% if extraccion and extraccion.error %}
+  <div class="aviso">
+    <p><strong>No se pudo leer la foto: rellena a mano.</strong></p>
+    <p class="pequeno">{{ extraccion.error }}</p>
+  </div>
+  {% elif conf or confianza_envios %}
+  <div class="leyenda">
+    Confianza de la lectura automática:
+    <span class="conf conf-alta">alta</span> <span class="conf conf-media">media</span>
+    <span class="conf conf-baja">baja</span>. Revisa todos los datos antes de generar.
+  </div>
+  {% if extraccion.notas %}<p class="pequeno">Nota de la lectura: {{ extraccion.notas }}</p>{% endif %}
+  {% elif hay_fotos %}
+  <p class="aviso">Foto adjuntada sin lectura automática{% if sin_clave %} (no está configurada){% endif %}: rellena los datos a mano.</p>
+  {% endif %}
+  {% if regla.cargador or regla.destino or regla.semirremolque %}
+  <div class="leyenda">
+    <span class="conf conf-regla">regla</span> Dato fijado por la regla del vehículo: se puede cambiar.
+  </div>
+  {% endif %}
+{% endif %}
+
+<form method="post" action="{{ '/decas/%d/modificar'|format(deca.id) if modo == 'modificar' else '/decas/%d/editar'|format(deca.id) }}"
+      class="formulario formulario-deca" data-hoy="{{ hoy }}">
+  {% if modo == 'editar' %}<input type="hidden" name="ultima_foto" value="{{ v.ultima_foto if v.ultima_foto is not none else "" }}">{% endif %}
+
+  <fieldset>
+    <legend>Cargador contractual</legend>
+    <label>Cargador (de la ficha)
+      <select name="cargador_id" required data-regla-cargador
+              {% if regla.cargador %}data-confianza="regla" data-regla-valor="{{ v.cargador_id }}"{% elif conf.cargador_texto %}data-confianza="{{ conf.cargador_texto }}"{% endif %}>
+        <option value="" {% if not v.cargador_id %}selected{% endif %}>— elige el cargador —</option>
+        {% for c in cargadores %}
+        <option value="{{ c.id }}" {% if c.id == v.cargador_id %}selected{% endif %}>{{ c.razon_social }} · {{ c.nif }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="pequeno nota-regla{% if not regla.cargador %} oculto{% endif %}" data-nota-regla="cargador">Fijado por regla del vehículo (editable)</p>
+    {% if extraccion and extraccion.cargador_texto.valor %}
+    <p class="pequeno">En la foto pone: «{{ extraccion.cargador_texto.valor }}»</p>
+    {% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Transporte</legend>
+    <label>Fecha de realización del transporte
+      <input type="date" name="fecha_transporte" value="{{ v.fecha_transporte }}" required
+             {% if conf.fecha %}data-confianza="{{ conf.fecha }}"{% endif %}>
+    </label>
+    <label>Matrícula tractora (o rígido)
+      <input name="matricula_tractora" value="{{ v.matricula_tractora }}" list="lista-tractoras"
+             autocapitalize="characters" autocomplete="off" data-regla-origen>
+    </label>
+    <datalist id="lista-tractoras">
+      {% for x in tractoras %}<option value="{{ x.matricula }}"
+        {%- if x.cargador_defecto_id %} data-cargador-defecto="{{ x.cargador_defecto_id }}"{% endif %}
+        {%- if x.destino_defecto %} data-destino-defecto="{{ x.destino_defecto }}"{% endif %}
+        {%- if x.semirremolque_defecto %} data-semirremolque-defecto="{{ x.semirremolque_defecto }}"{% endif %}>{% endfor %}
+    </datalist>
+    <label>Matrícula semirremolque (si lleva)
+      <input name="matricula_semirremolque" value="{{ v.matricula_semirremolque }}" list="lista-semis"
+             autocapitalize="characters" autocomplete="off" data-regla-semi
+             {% if regla.semirremolque %}data-confianza="regla" data-regla-valor="{{ v.matricula_semirremolque }}"{% endif %}>
+    </label>
+    <p class="pequeno nota-regla{% if not regla.semirremolque %} oculto{% endif %}" data-nota-regla="semirremolque">Fijado por regla del vehículo (editable)</p>
+    <datalist id="lista-semis">
+      {% for x in semirremolques %}<option value="{{ x.matricula }}">{% endfor %}
+    </datalist>
+    {% if usuario.rol == "oficina" %}
+    <label>Conductor
+      <select name="conductor_id">
+        <option value="">— sin asignar —</option>
+        {% for c in conductores %}
+        <option value="{{ c.id }}" {% if c.id == v.conductor_id %}selected{% endif %}>{{ c.nombre }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Envíos</legend>
+    <div data-envios>
+      {% for e in v.envios %}
+      {% set ce = confianza_envios.get(e.foto_id|string, {}) %}
+      {% set destino_regla = destinos_regla[loop.index0] %}
+      {% set av = revisiones[loop.index0].avisos %}
+      {% set sg = revisiones[loop.index0].sugerencias %}
+      <div class="envio" data-envio>
+        <p class="envio-titulo">Envío <span data-numero>{{ loop.index }}</span>
+          <button type="button" class="enlace peligro" data-quitar-envio>Quitar</button></p>
+        {% if e.foto_id|string in respaldo_envios %}<p class="aviso-campo" data-aviso-respaldo>{{ aviso_respaldo }}</p>{% endif %}
+        <input type="hidden" name="envio_foto_id" value="{{ e.foto_id }}">
+        <label>Nº de albarán (opcional)
+          <input name="envio_numero_albaran" value="{{ e.numero_albaran }}" autocomplete="off" {% if ce.numero_albaran %}data-confianza="{{ ce.numero_albaran }}"{% endif %}>
+        </label>
+        <label>Hora de carga (opcional, no sale en el PDF)
+          <input type="time" name="envio_hora_carga" value="{{ e.hora_carga }}" {% if ce.hora_carga %}data-confianza="{{ ce.hora_carga }}"{% endif %}>
+        </label>
+        <label>Origen
+          <input name="envio_origen" value="{{ e.origen }}" list="lista-origenes" autocomplete="off" {% if ce.origen %}data-confianza="{{ ce.origen }}"{% endif %}{% if av.origen %} data-aviso{% endif %}>
+          {{ revision("origen", av, sg) }}
+        </label>
+        <label>Destino
+          <input name="envio_destino" value="{{ e.destino }}" list="lista-destinos" autocomplete="off"
+                 {% if destino_regla %}data-confianza="regla" data-regla-valor="{{ e.destino }}"{% elif ce.destino %}data-confianza="{{ ce.destino }}"{% endif %}{% if av.destino %} data-aviso{% endif %}>
+          {{ revision("destino", av, sg) }}
+        </label>
+        {% if loop.first %}<p class="pequeno nota-regla{% if not destino_regla %} oculto{% endif %}" data-nota-regla="destino">Fijado por regla del vehículo (editable)</p>{% endif %}
+        <label>Naturaleza de la mercancía
+          <input name="envio_naturaleza" value="{{ e.naturaleza }}" placeholder="nombre genérico, p. ej. harina de soja" {% if ce.naturaleza %}data-confianza="{{ ce.naturaleza }}"{% endif %}{% if av.naturaleza %} data-aviso{% endif %}>
+          {{ revision("naturaleza", av, sg) }}
+        </label>
+        <div class="dos-columnas">
+          <label>Peso (kg)
+            <input name="envio_peso_kg" value="{{ e.peso_kg }}" inputmode="decimal" {% if ce.peso_kg %}data-confianza="{{ ce.peso_kg }}"{% endif %}{% if av.peso_kg %} data-aviso{% endif %}>
+            {{ revision("peso_kg", av, sg) }}
+          </label>
+          <label>u otra magnitud
+            <input name="envio_magnitud_alternativa" value="{{ e.magnitud_alternativa }}" placeholder="p. ej. 2 contenedores">
+          </label>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {# Suma de todas las líneas frente a la carga útil: solo avisa; app.js la recalcula al cambiar de tractora o peso #}
+    <p class="aviso-campo{% if not aviso_suma %} oculto{% endif %}" data-suma-carga role="status">{{ aviso_suma or "" }}</p>
+    <button type="button" class="boton secundario" data-anadir-envio>+ Añadir envío</button>
+    {# Una sola vez para todas las líneas (también las que añade app.js al clonar): solo sugieren #}
+    <datalist id="lista-origenes">
+      {% for x in origenes %}<option value="{{ x }}">{% endfor %}
+    </datalist>
+    <datalist id="lista-destinos">
+      {% for x in destinos %}<option value="{{ x }}">{% endfor %}
+    </datalist>
+  </fieldset>
+
+  <fieldset>
+    <legend>Observaciones o reservas</legend>
+    <label>Observaciones (opcional)
+      <textarea name="observaciones" rows="3">{{ v.observaciones }}</textarea>
+    </label>
+  </fieldset>
+
+  {% if modo == "modificar" %}
+  <fieldset>
+    <legend>Motivo del cambio</legend>
+    <label>Motivo (obligatorio; figura en el PDF nuevo)
+      <input name="motivo" value="{{ v.motivo }}" required>
+    </label>
+  </fieldset>
+  <div class="acciones">
+    <button type="submit" class="boton grande">Generar versión nueva</button>
+    <a class="boton secundario" href="/decas/{{ deca.id }}">Cancelar</a>
+  </div>
+  {% else %}
+  <div class="acciones">
+    <button type="submit" class="boton secundario grande">Guardar borrador</button>
+    <button type="submit" class="boton grande" formaction="/decas/{{ deca.id }}/generar">Generar DeCA</button>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

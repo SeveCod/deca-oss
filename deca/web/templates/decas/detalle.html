@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block titulo %}DeCA {{ deca.numero if deca.tiene_numero else "borrador" }} · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<article class="detalle" {% if publica %}data-pdf-url="/d/{{ deca.uuid_url }}.pdf" data-qr-url="/qr/{{ deca.uuid_url }}.png"{% endif %}{% if retiradas %} data-retiradas="{{ retiradas|join(' ') }}"{% endif %}>
+  <div class="titulo-con-accion">
+    <h1>{% if deca.tiene_numero %}DeCA {{ deca.numero }} <small>v{{ deca.version }}</small>{% else %}Borrador{% endif %}</h1>
+    <span class="estado estado-{{ deca.estado }} grande">{{ ESTADOS[deca.estado] }}</span>
+  </div>
+
+  {% if deca.estado == "anulado" %}
+    <p class="anulado-banda" role="alert">ANULADO — no válido para circular</p>
+  {% endif %}
+
+  {% if deca.estado == "borrador" %}
+    <p class="aviso">Todavía no es un DeCA: revísalo y pulsa «Generar DeCA» antes de que salga el camión.</p>
+    <p><a class="boton grande" href="/decas/{{ deca.id }}/editar">Revisar y generar</a></p>
+  {% endif %}
+
+  {% if publica %}
+  <div class="qr-bloque">
+    <img class="qr" src="/qr/{{ deca.uuid_url }}.png" alt="Código QR del DeCA {{ deca.numero }}" width="320" height="320">
+    <p class="qr-emitido">DeCA {{ deca.numero }}{% if deca.version > 1 %} v{{ deca.version }}{% endif %} · emitido {{ deca.generado_en|hora }}</p>
+    <p class="url-publica">{{ url_publica }}</p>
+    <a class="boton grande" href="/d/{{ deca.uuid_url }}.pdf" target="_blank" rel="noopener">Abrir PDF</a>
+  </div>
+  {% elif deca.estado in ("sustituido", "anulado", "entregado") and deca.generado_en %}
+  <p class="aviso">La URL pública de esta versión ya no está activa.{% if deca.sustituido_por %}
+    <a href="/decas/{{ deca.sustituido_por }}">Ver la versión vigente</a>{% endif %}</p>
+  {% endif %}
+  {% if usuario.rol == "oficina" and deca.ruta_pdf %}
+  <p><a href="/decas/{{ deca.id }}/archivo.pdf" target="_blank" rel="noopener">PDF archivado (copia de conservación)</a></p>
+  {% endif %}
+
+  <div class="acciones acciones-estado">
+    {% if deca.estado == "generado" %}
+    <form method="post" action="/decas/{{ deca.id }}/en-ruta"><button class="boton grande" type="submit">En ruta</button></form>
+    {% endif %}
+    {% if deca.estado in ("generado", "en_ruta") %}
+    <a class="boton grande secundario" href="/decas/{{ deca.id }}/modificar">Modificar</a>
+    {% endif %}
+  </div>
+
+  <section class="tarjeta datos">
+    <h2>Datos</h2>
+    <dl>
+      <dt>Cargador contractual</dt><dd>{{ cargador.razon_social }} · {{ cargador.nif }}<br>{{ cargador.domicilio }}</dd>
+      <dt>Transportista efectivo</dt><dd>{{ deca.transportista_razon_social }} · {{ deca.transportista_nif }}{% if deca.transportista_domicilio %}<br>{{ deca.transportista_domicilio }}{% endif %}</dd>
+      <dt>Fecha del transporte</dt><dd>{{ deca.fecha_transporte|fecha }}</dd>
+      <dt>Tractora</dt><dd>{{ deca.matricula_tractora or "—" }}</dd>
+      <dt>Semirremolque</dt><dd>{{ deca.matricula_semirremolque or "—" }}</dd>
+      <dt>Autorización especial</dt><dd>{{ deca.autorizacion_especial or "No aplica" }}</dd>
+      {% if conductor %}<dt>Conductor</dt><dd>{{ conductor.nombre }}</dd>{% endif %}
+      {% if deca.observaciones %}<dt>Observaciones</dt><dd>{{ deca.observaciones }}</dd>{% endif %}
+      {% if deca.motivo_cambio %}<dt>Motivo del cambio</dt><dd>{{ deca.motivo_cambio }}</dd>{% endif %}
+      <dt>Creado</dt><dd>{{ deca.creado_en|hora }}</dd>
+      {% if deca.generado_en %}<dt>Generado</dt><dd>{{ deca.generado_en|hora }}</dd>{% endif %}
+      {% if deca.en_ruta_en %}<dt>En ruta</dt><dd>{{ deca.en_ruta_en|hora }}</dd>{% endif %}
+      {% if deca.finalizado_en %}<dt>Finalizado</dt><dd>{{ deca.finalizado_en|hora }}</dd>{% endif %}
+    </dl>
+    <h3>Envíos</h3>
+    <ol class="envios">
+      {% for e in envios %}
+      <li><strong>{{ e.origen }} → {{ e.destino }}</strong><br>{{ e.naturaleza }} ·
+        {% if e.peso_kg %}{{ "%g"|format(e.peso_kg) }} kg{% else %}{{ e.magnitud_alternativa or "" }}{% endif %}
+        {%- if e.numero_albaran %} · albarán {{ e.numero_albaran }}{% endif %}
+        {%- if e.hora_carga %} · carga {{ e.hora_carga }}{% endif %}</li>
+      {% else %}
+      <li>Sin envíos.</li>
+      {% endfor %}
+    </ol>
+    {% if fotos %}
+    <h3>Fotos de origen</h3>
+    <p>{% for f in fotos %}<a href="/decas/{{ deca.id }}/foto/{{ f }}" target="_blank" rel="noopener">Foto {{ loop.index }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
+  </section>
+
+  {% if versiones|length > 1 %}
+  <section class="tarjeta">
+    <h2>Versiones</h2>
+    <ul>
+      {% for x in versiones %}
+      <li>{% if x.id == deca.id %}<strong>v{{ x.version }}</strong>{% else %}<a href="/decas/{{ x.id }}">v{{ x.version }}</a>{% endif %}
+        · <span class="estado estado-{{ x.estado }}">{{ ESTADOS[x.estado] }}</span>
+        · {{ x.modificado_en|hora }}{% if x.motivo_cambio %} · {{ x.motivo_cambio }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if usuario.rol == "oficina" and deca.estado in ("borrador", "generado", "en_ruta") %}
+  <details class="tarjeta">
+    <summary>Anular este DeCA</summary>
+    <form method="post" action="/decas/{{ deca.id }}/anular" class="formulario">
+      <label>Motivo de la anulación (obligatorio)
+        <input name="motivo" required>
+      </label>
+      <button type="submit" class="boton peligro">Anular definitivamente</button>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if auditoria %}
+  <details class="tarjeta">
+    <summary>Auditoría ({{ auditoria|length }})</summary>
+    <table class="tabla">
+      <thead><tr><th>Fecha</th><th>Versión</th><th>Acción</th><th>Usuario</th></tr></thead>
+      <tbody>
+      {% for a in auditoria %}
+      <tr><td>{{ a.fecha_hora|hora }}</td><td>v{{ a.version }}</td><td>{{ a.accion }}</td><td>{{ a.usuario }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+</article>
+{% endblock %}

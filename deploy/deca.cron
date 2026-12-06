@@ -1,0 +1,20 @@
+# /etc/cron.d/deca — tareas periódicas de DeCA (instalación con systemd)
+#
+# Las horas de este fichero van en la zona horaria DEL SISTEMA (normalmente UTC en un servidor):
+# 03:15 UTC son las 05:15 en Madrid en verano y las 04:15 en invierno. No confíes en CRON_TZ: no
+# todas las implementaciones de cron lo respetan. El fichero tiene que terminar en salto de línea.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Entrega automática (DIAS_ENTREGA_AUTOMATICA tras la creación; retira la URL pública) y purga de los
+# DeCA finalizados hace más de MESES_RETENCION meses
+15 3 * * * deca cd /opt/deca && .venv/bin/python -m deca tarea-diaria >> /opt/deca/logs/tareas.log 2>&1
+# Copia diaria de la base de datos (rota sola las de más de 30 días)
+30 3 * * * deca cd /opt/deca && .venv/bin/python -m deca backup --destino /opt/backups/deca >> /opt/deca/logs/backup.log 2>&1
+# Opcional: copia completa cifrada (BD + PDF + fotos + terceros) para llevarla fuera de la máquina.
+# Necesita el certificado público en /etc/deca/backup-externo.pem (docs/INSTALL.md, «Copias»).
+#45 3 * * * deca cd /opt/deca && .venv/bin/python -m deca backup-externo --destino /opt/backups/deca-externo --certificado /etc/deca/backup-externo.pem >> /opt/deca/logs/backup.log 2>&1
+# Cola de avisos de Telegram (no hace nada con el bot desactivado)
+* * * * * deca cd /opt/deca && .venv/bin/python -m deca telegram-cola >> /opt/deca/logs/telegram-cola.log 2>&1
+# Alerta por Telegram a oficina si la lectura de albaranes falla en bloque o se repite
+*/5 * * * * deca cd /opt/deca && .venv/bin/python -m deca vigilar >> /opt/deca/logs/vigilar.log 2>&1

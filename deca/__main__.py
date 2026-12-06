@@ -1,0 +1,308 @@
+"""CLI de DeCA: ``python -m deca {serve,migrate,crear-usuario,tarea-diaria,backup,backup-externo,telegram-webhook,
+telegram-probar,telegram-cola,vigilar,releer-tercero,configurar,estado}`` (detalle en ``--help``).
+
+Códigos de salida: 0 bien, 1 error de dominio o de datos, 2 uso incorrecto (argparse).
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import logging
+import os
+import sys
+from contextlib import closing
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from deca import configurar, db
+from deca.config import Settings
+from deca.tiempo import iso_utc
+
+log = logging.getLogger("deca.cli")
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    uvicorn.run(
+        "deca.web.app:app", host=args.host, port=args.port, reload=args.reload,
+        proxy_headers=True, forwarded_allow_ips=Settings().forwarded_allow_ips,
+    )
+    return EXIT_OK
+
+
+def _cmd_migrate(args: argparse.Namespace) -> int:
+    settings = Settings()
+    settings.preparar_directorios()
+    with closing(db.connect(settings)) as conn:
+        db.migrate(conn)
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+    log.info("BD %s en user_version=%s", settings.db_path, version)
+    return EXIT_OK
+
+
+def _cmd_crear_usuario(args: argparse.Namespace) -> int:
+    from deca.services import fichas
+
+    pin = args.pin or getpass.getpass("PIN (4 a 12 cifras): ")
+    settings = Settings()
+    settings.preparar_directorios()
+    with closing(db.connect(settings)) as conn:
+        db.migrate(conn)
+        try:
+            u = fichas.crear_usuario(
+                conn, nombre=args.nombre or args.usuario, usuario=args.usuario, pin=pin, rol=args.rol
+            )
+        except fichas.FichaError as e:
+            log.error("No se pudo crear el usuario: %s", e)
+            return EXIT_ERROR
+    log.info("Usuario %s (%s) creado con id %s", u.usuario, u.rol, u.id)
+    return EXIT_OK
+
+
+def _cmd_tarea_diaria(args: argparse.Namespace) -> int:
+    from deca.services import tareas
+
+    settings = Settings()
+    with closing(db.connect(settings)) as conn:
+        db.migrate(conn)
+        resultado = tareas.tarea_diaria(conn, settings)
+    log.info("Tarea diaria terminada: %s", resultado)
+    return EXIT_OK
+
+
+def _cmd_telegram_cola(args: argparse.Namespace) -> int:
+    """Cron de cada minuto: envía los avisos pendientes de la cola. Sin Telegram, no hace nada."""
+    from deca.services import telegram
+
+    settings = Settings()
+    with closing(db.connect(settings)) as conn:
+        resultado = telegram.procesar_cola(conn, settings)
+    if resultado["agotadas"]:
+        log.error("Avisos de Telegram agotados tras 5 intentos: %s", resultado["agotadas"])
+    return EXIT_OK
+
+
+def _cmd_vigilar(args: argparse.Namespace) -> int:
+    """Cron de cada 5 min: avisa a oficina si la lectura de albaranes falla en bloque o se repite."""
+    from deca.services import vigilancia
+
+    settings = Settings()
+    with closing(db.connect(settings)) as conn:
+        vigilancia.vigilar(conn, settings)
+    return EXIT_OK
+
+
+def _cmd_releer_tercero(args: argparse.Namespace) -> int:
+    """Vuelve a leer DeCA de terceros desde su copia guardada (tras un fallo del modelo)."""
+    from deca.services import fichas, terceros
+
+    settings = Settings()
+    with closing(db.connect(settings)) as conn:
+        usuario = fichas.obtener_usuario_por_login(conn, args.usuario)
+        if usuario is None or usuario.rol != "oficina":
+            log.error("El usuario %s no existe o no es de oficina", args.usuario)
+            return EXIT_ERROR
+        for tercero_id in args.id:
+            t = terceros.releer(conn, settings, tercero_id, usuario)
+            log.info("Tercero %s: %s, albaranes %s", t.id, t.validacion_estado,
+                     [e.numero_albaran for e in t.envios])
+    return EXIT_OK
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    from deca.services import tareas
+
+    settings = Settings()
+    if not settings.db_path.exists():
+        log.error("No existe la BD %s", settings.db_path)
+        return EXIT_ERROR
+    fichero = tareas.backup_sqlite(settings, Path(args.destino))
+    with closing(db.connect(settings)) as conn:
+        tareas.registrar_copia(conn, fichero)
+    log.info("Copia creada: %s", fichero)
+    return EXIT_OK
+
+
+def _cmd_backup_externo(args: argparse.Namespace) -> int:
+    import subprocess
+
+    from deca.services import tareas
+
+    settings = Settings()
+    if not settings.db_path.exists():
+        log.error("No existe la BD %s", settings.db_path)
+        return EXIT_ERROR
+    try:
+        fichero = tareas.backup_externo(settings, Path(args.destino), Path(args.certificado))
+    except subprocess.CalledProcessError as e:
+        log.error("openssl no pudo cifrar la copia: %s", e.stderr.decode(errors="replace").strip())
+        return EXIT_ERROR
+    log.info("Copia externa creada: %s", fichero)
+    return EXIT_OK
+
+
+def _cmd_estado(args: argparse.Namespace) -> int:
+    """Versión y estado de la configuración, sin secretos (lo que ``/healthz`` ya no publica)."""
+    settings = Settings()
+    si_no = {True: "sí", False: "no"}
+    sys.stdout.write(
+        f"version: {_version()}\n"
+        f"empresa_completa: {si_no[settings.empresa_completa]}\n"
+        f"telegram: {si_no[settings.telegram_activo]}\n"
+        f"lectura_fotos: {si_no[bool(settings.openrouter_api_key.strip())]}\n"
+        f"base_url: {settings.base_url}\n"
+        f"data_dir: {settings.data_dir}\n"
+    )
+    if settings.db_path.exists():
+        from deca.services import tareas, vigilancia
+
+        with closing(db.connect(settings)) as conn:
+            for nombre, accion in (("ultima_tarea_diaria", tareas.ACCION_TAREA_DIARIA),
+                                   ("ultima_copia", tareas.ACCION_COPIA)):
+                cuando = vigilancia.ultima_ejecucion(conn, accion)
+                sys.stdout.write(f"{nombre}: {iso_utc(cuando) if cuando else 'nunca'}\n")
+    return EXIT_OK
+
+
+def _telegram_activo(settings: Settings) -> bool:
+    if not settings.telegram_activo:
+        log.error("Faltan TELEGRAM_BOT_TOKEN o TELEGRAM_WEBHOOK_SECRET en la configuración")
+    return settings.telegram_activo
+
+
+def _cmd_telegram_webhook(args: argparse.Namespace) -> int:
+    from deca.services import telegram
+
+    settings = Settings()
+    if not _telegram_activo(settings):
+        return EXIT_ERROR
+    secreto = settings.telegram_webhook_secret
+    url = f"{settings.base_url.rstrip('/')}/telegram/webhook/{secreto}"
+    if not telegram.set_webhook(settings, url, secreto):
+        log.error("Telegram rechazó el webhook (detalle en el log deca.telegram)")
+        return EXIT_ERROR
+    info = telegram.get_webhook_info(settings)
+    # La URL registrada lleva el secreto: se redacta antes de mostrarla
+    visible = {k: (str(v).replace(secreto, "***") if k == "url" else v) for k, v in info.items()}
+    log.info("Webhook registrado: %s", visible)
+    return EXIT_OK
+
+
+def _cmd_telegram_probar(args: argparse.Namespace) -> int:
+    from deca.services import fichas, telegram
+
+    settings = Settings()
+    if not _telegram_activo(settings):
+        return EXIT_ERROR
+    with closing(db.connect(settings)) as conn:
+        db.migrate(conn)
+        u = fichas.obtener_usuario_por_login(conn, args.usuario)
+    if u is None:
+        log.error("No existe el usuario %s", args.usuario)
+        return EXIT_ERROR
+    if not u.telegram_chat_id:
+        log.error("El usuario %s no tiene Telegram vinculado", u.usuario)
+        return EXIT_ERROR
+    texto = f"Mensaje de prueba de DeCA: este chat está vinculado a {u.nombre} ({u.rol})."
+    if not telegram.enviar_mensaje(settings, u.telegram_chat_id, texto, parse_mode=""):
+        log.error("No se pudo enviar el mensaje de prueba (detalle en el log deca.telegram)")
+        return EXIT_ERROR
+    log.info("Mensaje de prueba enviado a %s", u.usuario)
+    return EXIT_OK
+
+
+def _version() -> str:
+    import deca
+
+    return deca.__version__
+
+
+def construir_parser() -> argparse.ArgumentParser:
+    # Sin Settings(): la ayuda tiene que salir aunque la configuración no sea válida
+    p = argparse.ArgumentParser(prog="python -m deca", description="DeCA: documento electrónico de control")
+    p.add_argument("--version", action="version", version=f"DeCA {_version()}")
+    sub = p.add_subparsers(dest="comando", required=True)
+
+    s = sub.add_parser("estado", help="Versión y estado de la configuración (sin secretos)")
+    s.set_defaults(func=_cmd_estado)
+
+    configurar.registrar_parser(sub)
+
+    s = sub.add_parser("serve", help="Arranca la web con uvicorn")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8010)
+    s.add_argument("--reload", action="store_true", help="Recarga al cambiar el código (solo desarrollo)")
+    s.set_defaults(func=_cmd_serve)
+
+    s = sub.add_parser("migrate", help="Crea o actualiza el esquema de la BD")
+    s.set_defaults(func=_cmd_migrate)
+
+    s = sub.add_parser("crear-usuario", help="Da de alta un usuario de oficina o conductor")
+    s.add_argument("--usuario", required=True)
+    s.add_argument("--nombre", help="Nombre visible (por defecto, el usuario)")
+    s.add_argument("--rol", required=True, choices=["oficina", "conductor"])
+    s.add_argument("--pin", help="PIN de 4 a 12 cifras (si se omite, se pide por teclado)")
+    s.set_defaults(func=_cmd_crear_usuario)
+
+    s = sub.add_parser("tarea-diaria",
+                       help="Entrega automática a DIAS_ENTREGA_AUTOMATICA días (retira la URL) y purga a "
+                            "MESES_RETENCION meses")
+    s.set_defaults(func=_cmd_tarea_diaria)
+
+    s = sub.add_parser("backup", help="Copia consistente de la BD SQLite")
+    s.add_argument("--destino", required=True, help="Carpeta de destino de las copias")
+    s.set_defaults(func=_cmd_backup)
+
+    s = sub.add_parser("backup-externo",
+                       help="Copia completa cifrada (BD + PDF + fotos + terceros) para llevarla fuera de la máquina")
+    s.add_argument("--destino", required=True, help="Carpeta de destino de las copias cifradas")
+    s.add_argument("--certificado", required=True, help="Certificado X.509 (PEM) cuya clave privada descifra")
+    s.set_defaults(func=_cmd_backup_externo)
+
+    s = sub.add_parser("telegram-webhook", help="Registra el webhook del bot en Telegram (tras cada deploy)")
+    s.set_defaults(func=_cmd_telegram_webhook)
+
+    s = sub.add_parser("telegram-cola", help="Envía los avisos pendientes de Telegram (cron cada minuto)")
+    s.set_defaults(func=_cmd_telegram_cola)
+
+    s = sub.add_parser("vigilar", help="Avisa por Telegram si la lectura de albaranes falla (cron cada 5 min)")
+    s.set_defaults(func=_cmd_vigilar)
+
+    s = sub.add_parser("releer-tercero", help="Vuelve a leer DeCA de terceros desde su copia (no toca el PDF)")
+    s.add_argument("--id", type=int, nargs="+", required=True)
+    s.add_argument("--usuario", required=True, help="usuario de oficina que queda en la auditoría")
+    s.set_defaults(func=_cmd_releer_tercero)
+
+    s = sub.add_parser("telegram-probar", help="Envía un mensaje de prueba al chat vinculado de un usuario")
+    s.add_argument("--usuario", required=True)
+    s.set_defaults(func=_cmd_telegram_probar)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(
+        level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    args = construir_parser().parse_args(argv)
+    # BD, copias, PDF y fotos: nada legible para otros usuarios de la máquina, venga de cron, sudo o systemd.
+    # (Los ficheros que deben leer otros, como la copia pública para nginx, fijan su modo explícitamente.)
+    os.umask(0o027)
+    try:
+        return int(args.func(args))
+    except ValidationError as e:
+        errores = "; ".join(f"{'.'.join(str(x) for x in err['loc']).upper()}: {err['msg']}" for err in e.errors())
+        log.error("Configuración no válida (.env o entorno): %s", errores)
+        return EXIT_ERROR
+    except Exception:
+        log.exception("Error inesperado en «%s»", args.comando)
+        return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

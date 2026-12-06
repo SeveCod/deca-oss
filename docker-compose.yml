@@ -1,0 +1,84 @@
+# DeCA con Docker Compose: la app y un proceso de tareas periódicas sobre el mismo volumen.
+#
+#   docker compose up -d --build
+#   docker compose exec app python -m deca configurar    # asistente: empresa, URL, claves y usuario de oficina
+#   docker compose restart
+#
+# El asistente guarda la configuración en el volumen (/data/deca.env). Un fichero de entorno junto a este
+# (DECA_ENV_FILE; por defecto, el de esta carpeta) es opcional y gana a lo del asistente.
+#
+# La app escucha solo en 127.0.0.1:8010 del host: delante tiene que haber un proxy inverso con HTTPS
+# (nginx, Caddy, Traefik…). No publiques el puerto 8010 en 0.0.0.0: /login quedaría sin límite de
+# peticiones. Detalle en docs/INSTALL.md.
+
+services:
+  app:
+    build: .
+    image: deca:latest
+    restart: unless-stopped
+    env_file:                # opcional (compose ≥ 2.24): sin él vale /data/deca.env del asistente
+      - path: ${DECA_ENV_FILE:-.env}
+        required: false
+    environment:
+      DATA_DIR: /data          # gana al valor de .env: dentro del contenedor los datos van al volumen
+    ports:
+      - "127.0.0.1:8010:8010"
+    security_opt: &seguro    # sin escalada de privilegios ni capacidades: la app no las necesita
+      - "no-new-privileges:true"
+    cap_drop: [ALL]
+    logging: &logs           # con rotación: el driver por defecto de Docker (json-file) crece sin límite
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+    volumes:
+      - deca-data:/data
+
+  # Tareas periódicas (equivalen al cron de una instalación con systemd; hora en UTC):
+  #   - cada minuto: cola de avisos de Telegram (no hace nada si el bot está desactivado)
+  #   - cada 5 minutos: vigilar (alerta por Telegram si la lectura de albaranes falla)
+  #   - una vez al día, a partir de las 03:00 UTC: tarea-diaria (entrega automática, retirada de la
+  #     URL pública y purga a los 13 meses) y, aparte, copia de la BD en el volumen deca-backups. Si una
+  #     falla se reintenta al minuto siguiente; `vigilar` avisa si alguna lleva más de 26 h sin hacerse
+  tareas:
+    image: deca:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    env_file:                # opcional (compose ≥ 2.24): sin él vale /data/deca.env del asistente
+      - path: ${DECA_ENV_FILE:-.env}
+        required: false
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - deca-data:/data
+      - deca-backups:/backups
+    healthcheck:
+      disable: true
+    security_opt: *seguro
+    cap_drop: [ALL]
+    logging: *logs
+    command:
+      - sh
+      - -c
+      - |
+        umask 027              # como la app: nada de lo que escriba queda legible para otros
+        tarea_hecha=""
+        copia_hecha=""
+        n=0
+        while true; do
+          python -m deca telegram-cola || true
+          n=$$((n + 1))
+          if [ $$((n % 5)) -eq 0 ]; then python -m deca vigilar || true; fi
+          hoy=$$(date -u +%F)
+          if [ "$$(date -u +%H)" -ge 3 ]; then
+            if [ "$$tarea_hecha" != "$$hoy" ]; then python -m deca tarea-diaria && tarea_hecha=$$hoy; fi
+            if [ "$$copia_hecha" != "$$hoy" ]; then python -m deca backup --destino /backups && copia_hecha=$$hoy; fi
+          fi
+          sleep 60
+        done
+
+volumes:
+  deca-data:
+  deca-backups:

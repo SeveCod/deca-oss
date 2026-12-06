@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Acciones fijadas por SHA (una etiqueta se puede mover); Dependabot las actualiza.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: pytest (Python 3.12)
+    runs-on: ubuntu-latest
+    env:
+      # La suite simula la red con respx; nada de claves reales aunque existieran en el entorno
+      OPENROUTER_API_KEY: ""
+      TELEGRAM_BOT_TOKEN: ""
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Dependencias
+        run: uv sync --locked
+      - name: Lint (versión de ruff fijada; reglas en pyproject.toml)
+        run: uvx ruff@0.17.6 check .
+      - name: Tests
+        run: uv run pytest -q
+      - name: requirements.txt al día con uv.lock
+        run: |
+          uv export --no-dev --no-hashes --no-emit-project -o /tmp/requirements.txt
+          diff <(grep -v '^#' requirements.txt) <(grep -v '^#' /tmp/requirements.txt)
+
+  docker:
+    name: docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - name: Build
+        run: docker build -t deca:ci .
+      - name: Arranque y /healthz
+        run: |
+          docker run -d --name deca-ci -p 127.0.0.1:8010:8010 deca:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8010/healthz && exit 0
+            sleep 1
+          done
+          docker logs deca-ci
+          exit 1

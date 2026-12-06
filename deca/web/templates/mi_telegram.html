@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Vincular Telegram · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<section class="tarjeta estrecha">
+  <h1>Telegram</h1>
+  {% if vinculado %}
+  <p>Tu usuario ya está vinculado a un chat de Telegram: ahí recibes tus DeCA al generarse, modificarse
+    o anularse. Para cambiar de chat, repite los pasos con el código de abajo.</p>
+  {% else %}
+  <p>Vincula Telegram para recibir cada DeCA (PDF y QR) en el móvil y consultar los de hoy con <code>/hoy</code>.</p>
+  {% endif %}
+  <ol>
+    <li>Abre {% if bot %}<a href="https://t.me/{{ bot }}" rel="noopener">t.me/{{ bot }}</a>{% else %}el bot de Telegram de la empresa{% endif %} en el móvil.</li>
+    <li>Envía este mensaje al bot: <strong><code>/start {{ codigo }}</code></strong></li>
+    <li>El bot contesta «Vinculado como …». Listo.</li>
+  </ol>
+  <p class="codigo-telegram">Tu código: <strong>{{ codigo }}</strong></p>
+  {% if not settings.telegram_activo %}<p class="aviso">El bot no está activado en este servidor.</p>{% endif %}
+</section>
+{% endblock %}

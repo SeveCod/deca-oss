@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<section class="tarjeta">
+  <h1>{{ titulo }}</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ accion }}" class="formulario">
+    {% for c in campos %}
+    <label>{{ c.etiqueta }}
+      {% if c.opciones %}
+      <select name="{{ c.nombre }}">
+        {% for valor, texto in c.opciones %}
+        <option value="{{ valor }}" {% if valor == c.valor %}selected{% endif %}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+      {% else %}
+      <input name="{{ c.nombre }}" type="{{ c.tipo or 'text' }}" value="{{ c.valor }}"
+             {% if c.numerico %}inputmode="numeric" pattern="[0-9]{4,12}"{% endif %}
+             {% if c.requerido %}required{% endif %}>
+      {% endif %}
+    </label>
+    {% endfor %}
+    <div class="acciones">
+      <button type="submit" class="boton">Guardar</button>
+      <a class="boton secundario" href="{{ volver }}">Volver</a>
+    </div>
+  </form>
+  {% if extra %}
+  <h2>Cambiar PIN</h2>
+  <form method="post" action="{{ extra }}" class="formulario en-fila">
+    <label>PIN nuevo (4 a 12 cifras)
+      <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required>
+    </label>
+    <button type="submit" class="boton secundario">Cambiar PIN</button>
+  </form>
+  {% endif %}
+  {% if enlace %}
+  <h2>Enlace del cargador (art. 8)</h2>
+  {% if enlace.url %}
+  <p>El cargador descarga aquí su ejemplar de cada DeCA durante la conservación. Es privado: pásaselo solo a él.</p>
+  <p><input type="text" readonly value="{{ enlace.url }}" aria-label="Enlace del cargador"></p>
+  <form method="post" action="{{ enlace.renovar }}" class="en-linea" data-confirmar="El enlace actual dejará de funcionar. ¿Renovar?">
+    <button type="submit" class="boton secundario">Renovar enlace</button>
+  </form>
+  <form method="post" action="{{ enlace.revocar }}" class="en-linea" data-confirmar="El cargador perderá el acceso. ¿Revocar?">
+    <button type="submit" class="boton secundario">Revocar</button>
+  </form>
+  {% else %}
+  <p>Sin enlace. Créalo para que el cargador pueda descargar su ejemplar de cada DeCA.</p>
+  <form method="post" action="{{ enlace.renovar }}" class="en-linea">
+    <button type="submit" class="boton">Crear enlace</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% if telegram %}
+  <h2>Telegram</h2>
+  {% if telegram.chat %}
+  <p>Telegram: vinculado (chat {{ telegram.chat }}).</p>
+  <form method="post" action="{{ telegram.desvincular }}" class="en-linea">
+    <button type="submit" class="boton secundario">Desvincular</button>
+  </form>
+  {% else %}
+  <p>Telegram: sin vincular. Código de vinculación: <strong>{{ telegram.codigo }}</strong>.
+    El usuario abre {% if settings.telegram_bot_username %}<a href="https://t.me/{{ settings.telegram_bot_username }}" rel="noopener">t.me/{{ settings.telegram_bot_username }}</a>{% else %}el bot de Telegram{% endif %}
+    y envía <code>/start {{ telegram.codigo }}</code>.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

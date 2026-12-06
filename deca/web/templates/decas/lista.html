@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block titulo %}DeCA · {{ APP_NOMBRE }}{% endblock %}
+{% block contenido %}
+<div class="titulo-con-accion">
+  <h1>DeCA</h1>
+  <a class="boton" href="/decas/nuevo">+ Nuevo DeCA</a>
+</div>
+{% if aviso_fechas %}<p class="aviso">Alguna fecha del filtro no es válida y se ha ignorado.</p>{% endif %}
+<form method="get" action="/decas" class="filtros">
+  <label>Desde <input type="date" name="desde" value="{{ f.desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ f.hasta }}"></label>
+  <label>Matrícula
+    <select name="matricula">
+      <option value="">Todas</option>
+      {% for etiqueta, tipo in (("Tractoras", "tractora"), ("Rígidos", "rigido"), ("Semirremolques", "semirremolque")) %}
+      {% if matriculas[tipo] %}
+      <optgroup label="{{ etiqueta }}">
+        {% for m in matriculas[tipo] %}
+        <option value="{{ m }}" {% if f.matricula == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endif %}
+      {% endfor %}
+    </select>
+  </label>
+  {% if usuario.rol == "oficina" %}
+  <label>Cargador
+    <select name="cargador_id">
+      <option value="">Todos</option>
+      {% for c in cargadores.values() %}
+      <option value="{{ c.id }}" {% if f.cargador_id == c.id|string %}selected{% endif %}>{{ c.razon_social }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Estado
+    <select name="estado">
+      <option value="">Todos</option>
+      {% for clave, texto in ESTADOS.items() %}
+      <option value="{{ clave }}" {% if f.estado == clave %}selected{% endif %}>{{ texto }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="boton secundario">Filtrar</button>
+</form>
+<div class="tabla-scroll">
+<table class="tabla">
+  <thead><tr><th>Número</th><th>Fecha</th><th>Cargador</th><th>Tractora</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for d in lista %}
+  <tr>
+    <td><a href="/decas/{{ d.id }}">{{ d.numero if d.tiene_numero else "Borrador" }}{% if d.version > 1 %} v{{ d.version }}{% endif %}</a></td>
+    <td>{{ d.fecha_transporte|fecha }}</td>
+    <td>{{ cargadores[d.cargador_id].razon_social if d.cargador_id in cargadores else "" }}</td>
+    <td>{{ d.matricula_tractora }}</td>
+    <td><span class="estado estado-{{ d.estado }}">{{ ESTADOS[d.estado] }}</span></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5">No hay DeCA con esos filtros.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if hay_mas %}
+<p><a class="boton secundario" href="/decas?desde={{ f.desde|urlencode }}&hasta={{ f.hasta|urlencode }}&matricula={{ f.matricula|urlencode }}&cargador_id={{ f.cargador_id|urlencode }}&estado={{ f.estado|urlencode }}&limite={{ limite * 2 }}">Mostrar más</a></p>
+{% endif %}
+{% endblock %}
