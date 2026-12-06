@@ -3,7 +3,7 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
-## 1.0.0 — primera versión pública
+## 1.0.0 — 2026-12-06 — primera versión pública
 
 ### Emisión del DeCA
 - Formulario con los ocho datos del art. 6 de la Orden FOM/2861/2012; cargador contractual siempre de su
