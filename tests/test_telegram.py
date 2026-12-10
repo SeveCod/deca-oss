@@ -533,3 +533,15 @@ def test_start_fallido_se_limita_en_total_y_se_libera_con_el_tiempo(
     reloj[0] += telegram.VENTANA_START_S + 1
     _webhook(client, _update(CHAT_LUCIA, f"/start {lucia.telegram_codigo}"))
     assert fichas.obtener_usuario(conn, lucia.id).telegram_chat_id == CHAT_LUCIA
+
+
+def test_vincular_por_start_queda_en_la_auditoria_sin_el_codigo(
+    client: TestClient, api: respx.MockRouter, conn: sqlite3.Connection, lucia: Usuario,  # noqa: F811
+) -> None:
+    codigo = lucia.telegram_codigo
+    assert codigo
+    _webhook(client, _update(CHAT_LUCIA, f"/start {codigo}"))
+    filas = _auditoria(conn, "vincular_telegram_usuarios")
+    assert len(filas) == 1 and filas[0]["usuario"] == "lucia"
+    assert json.loads(filas[0]["despues_json"])["telegram_chat_id"] == CHAT_LUCIA
+    assert codigo not in (filas[0]["antes_json"] or "") + filas[0]["despues_json"]

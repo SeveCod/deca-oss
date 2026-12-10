@@ -777,7 +777,10 @@ def procesar_update(conn: sqlite3.Connection, settings: Settings, update: dict[s
                 _anotar_start_fallido(chat_id)
             enviar_mensaje(settings, chat_id, INSTRUCCIONES)
             return
+        antes = auditoria.instantanea_ficha(conn, "usuarios", usuario.id)
         usuario = fichas.vincular_telegram(conn, usuario.id, chat_id)
+        auditoria.registrar_ficha(conn, accion="vincular_telegram_usuarios", usuario=usuario, tabla="usuarios",
+                                  ficha_id=usuario.id, antes=antes)
         log.info("Chat de Telegram vinculado al usuario %s", usuario.usuario)
         enviar_mensaje(settings, chat_id,
                        f"Vinculado como {html.escape(usuario.nombre)} ({usuario.rol}).\n\n{AYUDA}")
