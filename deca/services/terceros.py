@@ -87,6 +87,39 @@ def _clave_host(url: str) -> str:
     return httpx.URL(url).raw_host.decode("ascii").lower()
 
 
+class _StreamConPlazo(httpcore.NetworkStream):
+    """Socket que respeta un plazo total: cada lectura y escritura espera como mucho lo que queda y, vencido,
+    corta. El timeout de httpx es por operación: sin esto, un servidor que gotea las cabeceras byte a byte
+    alarga la descarga sin límite (el plazo del cuerpo ni siquiera ha empezado a contar)."""
+
+    def __init__(self, stream: httpcore.NetworkStream, limite: float) -> None:
+        self._stream = stream
+        self._limite = limite
+
+    def _queda(self, timeout: float | None) -> float:
+        queda = self._limite - monotonic()
+        if queda <= 0:
+            raise httpcore.ReadTimeout("Plazo total de la descarga agotado")
+        return queda if timeout is None else min(timeout, queda)
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return self._stream.read(max_bytes, self._queda(timeout))
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._stream.write(buffer, self._queda(timeout))
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def start_tls(self, ssl_context: Any, server_hostname: str | None = None,
+                  timeout: float | None = None) -> httpcore.NetworkStream:
+        return _StreamConPlazo(self._stream.start_tls(ssl_context, server_hostname, self._queda(timeout)),
+                               self._limite)
+
+    def get_extra_info(self, info: str) -> Any:
+        return self._stream.get_extra_info(info)
+
+
 class _BackendFijado(httpcore.SyncBackend):
     """Conecta a las IP que validó ``comprobar_url`` y nunca vuelve a resolver el nombre: sin esto, un DNS con
     TTL 0 podría dar una IP pública al comprobar y 127.0.0.1 al conectar (DNS rebinding). El TLS sigue
@@ -95,6 +128,7 @@ class _BackendFijado(httpcore.SyncBackend):
     def __init__(self) -> None:
         super().__init__()
         self._ips: dict[str, list[str]] = {}
+        self.limite: float | None = None  # monotonic() en que vence la descarga entera (cabeceras incluidas)
 
     def fijar(self, host: str, ips: list[str]) -> None:
         self._ips[host.lower()] = list(ips)
@@ -107,7 +141,8 @@ class _BackendFijado(httpcore.SyncBackend):
         error: Exception | None = None
         for ip in ips:  # varias IP validadas: si una no tiene ruta (IPv6 en Docker…), la siguiente
             try:
-                return super().connect_tcp(ip, port, timeout, local_address, socket_options)
+                stream = super().connect_tcp(ip, port, timeout, local_address, socket_options)
+                return stream if self.limite is None else _StreamConPlazo(stream, self.limite)
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as e:
                 error = e
         raise error or httpcore.ConnectError(host)
@@ -136,10 +171,12 @@ def descargar_pdf(url: str, settings: Settings) -> Descarga:
     intermedio incumplen la Resolución 3º.3-4.
     """
     timeout = settings.importacion_timeout_s
-    # El timeout de httpx es por lectura: un servidor que gotea un byte cada pocos segundos lo burla
+    # El timeout de httpx es por lectura: un servidor que gotea un byte cada pocos segundos lo burla. El plazo
+    # total lo aplica el socket (cabeceras incluidas) y, de respaldo, el bucle del cuerpo
     limite = monotonic() + PLAZO_TOTAL_DESCARGA_S
     redirecciones: list[str] = []
     http, backend = _cliente()
+    backend.limite = limite
     with http:
         actual = url.strip()
         for _ in range(MAX_REDIRECCIONES + 1):

@@ -14,7 +14,7 @@ import zxingcpp
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pypdf import PdfReader
 
-from deca.extraccion.imagen import FORMATOS_ADMITIDOS
+from deca.extraccion.imagen import FORMATOS_ADMITIDOS, MAX_PIXELES_FOTO
 
 logger = logging.getLogger("deca.extraccion")
 
@@ -23,7 +23,6 @@ MAX_PAGINAS_PDF = 3  # el QR va en la cabecera: no hace falta recorrer un PDF en
 # Un QR legible no necesita más de 2000 px de lado; una foto de móvil no pasa de 40 Mpx.
 LADO_QR = 2000  # primera pasada y teselas del segundo intento a resolución completa
 MAX_PIXELES_QR = LADO_QR * LADO_QR
-MAX_PIXELES_FOTO = 40_000_000
 
 
 def es_url(texto: str) -> bool:

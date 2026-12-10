@@ -4,10 +4,16 @@
 <h1>DeCA {{ deca.numero }}{% if deca.version > 1 %} · versión {{ deca.version }}{% endif %}</h1>
 {% if deca.estado == "anulado" %}
 <p><strong>Anulado.</strong> Este documento ya no es válido.</p>
+{% elif deca.estado == "sustituido" and ultima.estado == "anulado" %}
+<p><strong>Sin versión válida.</strong> Esta versión se sustituyó por la {{ ultima.version }}, que después se anuló:
+ninguna versión de este DeCA es válida.</p>
 {% elif deca.estado == "sustituido" %}
-<p><strong>Sustituido.</strong> Existe una versión posterior (la {{ ultima }}); esta ya no es la vigente.</p>
+<p><strong>Sustituido.</strong> Existe una versión posterior (la {{ ultima.version }}); esta ya no es la vigente.</p>
+{% elif deca.estado == "entregado" %}
+<p><strong>Entregado.</strong> Es la versión {{ deca.version }}, la última emitida; el transporte ya consta como
+terminado.</p>
 {% else %}
-<p><strong>Vigente.</strong> Es la versión {{ deca.version }}{% if ultima == deca.version %}, la última emitida{% endif %}.</p>
+<p><strong>Vigente.</strong> Es la versión {{ deca.version }}, la última emitida.</p>
 {% endif %}
 <dl>
   <dt>Emitido por</dt><dd>{{ settings.empresa_razon_social }}</dd>

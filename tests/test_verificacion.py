@@ -71,3 +71,31 @@ def test_sustituido_y_anulado_se_distinguen_del_vigente(
     assert "Vigente." in client.get(f"/v/{v2.uuid_url}").text
     anulado = decas.anular(conn, settings, v2.id, "error", usuario_oficina)
     assert "Anulado." in client.get(f"/v/{anulado.uuid_url}").text
+
+
+def test_version_sustituida_cuya_sucesora_se_anulo_no_remite_a_ella(
+    client: TestClient, deca_generado: Callable[..., Deca], conn, settings, usuario_oficina, hacer_form,  # noqa: F811
+) -> None:
+    """El QR de la v1 no debe decir «existe una versión posterior» si esa posterior está anulada: el inspector
+    buscaría un documento que ya no vale."""
+    from deca.services import decas
+
+    v1 = deca_generado()
+    v2 = decas.modificar(conn, settings, v1.id, hacer_form(observaciones="cambio"), "motivo", usuario_oficina)
+    decas.anular(conn, settings, v2.id, "error", usuario_oficina)
+    viejo = client.get(f"/v/{v1.uuid_url}").text
+    assert "Sin versión válida." in viejo and "versión posterior" not in viejo and "Vigente." not in viejo
+
+
+def test_entregado_no_se_presenta_como_vigente(
+    client: TestClient, deca_generado: Callable[..., Deca], conn, settings,  # noqa: F811
+) -> None:
+    from datetime import timedelta
+
+    from deca.services import decas
+    from deca.tiempo import ahora_utc
+
+    d = deca_generado()
+    assert decas.entregar_vencidos(conn, settings, ahora_utc() + timedelta(days=400)) == 1
+    texto = client.get(f"/v/{d.uuid_url}").text
+    assert "Entregado." in texto and "Vigente." not in texto

@@ -74,6 +74,15 @@ def _caja(titulo: str, lineas: list[tuple[str, str | None]]) -> Table:
     return tabla
 
 
+_ZONAS_CONOCIDAS = {"Europe/Madrid": "horario peninsular", "Atlantic/Canary": "horario de Canarias"}
+
+
+def _nombre_zona(zona: str) -> str:
+    """La nota de horas del PDF dice la zona en que están de verdad (``ZONA_HORARIA``), no siempre la peninsular."""
+    nombre = _ZONAS_CONOCIDAS.get(zona)
+    return f"{nombre} ({zona})" if nombre else f"la zona horaria {zona}"
+
+
 def render_pdf(
     deca: Deca,
     envios: list[Envio],
@@ -96,7 +105,7 @@ def render_pdf(
         Spacer(1, 2 * mm),
         Paragraph(f"<b>Creación:</b> {_t(fmt_madrid_con_utc(creado_en, zona))}", _BASE),
         Paragraph(f"<b>Última modificación:</b> {_t(fmt_madrid_con_utc(modificado_en, zona))}", _BASE),
-        Paragraph("Horas en horario peninsular (Europe/Madrid).", _PEQ),
+        Paragraph(f"Horas en {_t(_nombre_zona(zona))}.", _PEQ),
     ]
     qr = Image(io.BytesIO(qr_png), width=QR_MM * mm, height=QR_MM * mm)
     cabecera = Table([[izquierda, qr]], colWidths=[ANCHO_UTIL - (QR_MM + 4) * mm, (QR_MM + 4) * mm])
