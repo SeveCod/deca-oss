@@ -27,6 +27,12 @@ from deca.tiempo import iso_utc
 AHORA = datetime.combine(datetime.now(UTC).date() + timedelta(days=400), time(3, 15), UTC)
 
 
+@pytest.fixture(autouse=True)
+def _sin_cota_de_adelanto(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Estos DeCA se crean con el reloj real y fechas de transporte alrededor de AHORA (400 días vista)."""
+    monkeypatch.setattr(decas, "MAX_DIAS_ADELANTO", 1000)
+
+
 def _fijar(conn: sqlite3.Connection, deca_id: int, **campos: object) -> None:
     for k, v in campos.items():
         conn.execute(f"UPDATE decas SET {k} = ? WHERE id = ?", (iso_utc(v) if isinstance(v, datetime) else v, deca_id))

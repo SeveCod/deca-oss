@@ -6,6 +6,7 @@ import hashlib
 import io
 import sqlite3
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 
 import pytest
 from pypdf import PdfReader
@@ -349,3 +350,20 @@ def test_texto_que_el_pdf_no_puede_imprimir_no_genera(deca_generado: Callable[..
 def test_eñes_tildes_y_euro_si_se_imprimen(deca_generado: Callable[..., Deca]) -> None:
     envio = EnvioForm(origen="A Coruña, Àvila, Güeñes", destino="Vigo", naturaleza="Maíz (12 €/t)", peso_kg=1000)
     assert deca_generado(envios=[envio]).estado == "generado"
+
+
+def test_fecha_de_transporte_muy_lejana_no_genera(
+    deca_generado: Callable[..., Deca], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un 2062 por 2026: la URL pública no se retiraría nunca (la retención cuenta desde la fecha de transporte)."""
+    monkeypatch.setattr(decas, "ahora_utc", lambda: datetime(2026, 12, 10, 10, tzinfo=UTC))
+    with pytest.raises(decas.ValidacionError, match="más de 31 días"):
+        deca_generado(fecha_transporte=date(2062, 12, 10))
+    assert deca_generado(fecha_transporte=date(2027, 1, 10)).estado == "generado"  # justo en el margen
+
+
+@pytest.mark.parametrize("peso", [1e308, 1_000_001])
+def test_peso_absurdo_no_genera(deca_generado: Callable[..., Deca], peso: float) -> None:
+    envio = EnvioForm(origen="Vigo", destino="Vigo", naturaleza="Maíz", peso_kg=peso)
+    with pytest.raises(decas.ValidacionError, match=r"1\.000 t"):
+        deca_generado(envios=[envio])
