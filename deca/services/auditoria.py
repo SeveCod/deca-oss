@@ -10,6 +10,7 @@ from deca.models import Usuario
 from deca.tiempo import ahora_iso
 
 USUARIO_SISTEMA = "sistema"
+ACCION_LOGIN_FRENADO = "login_frenado"  # la anota el login web; la vigilancia avisa de ella a oficina
 
 
 def _json(datos: dict[str, Any] | None) -> str | None:

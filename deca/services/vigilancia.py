@@ -1,5 +1,6 @@
-"""Vigilancia: avisa a oficina por Telegram cuando la lectura de albaranes falla en bloque o se repite, y cuando
-la tarea diaria o la copia de la BD llevan más de un día sin ejecutarse.
+"""Vigilancia: avisa a oficina por Telegram cuando la lectura de albaranes falla en bloque o se repite, cuando
+la tarea diaria o la copia de la BD llevan más de un día sin ejecutarse y cuando el login frena a un usuario por
+PIN fallidos desde varias IP.
 
 `/healthz` no la ve (el 20-10-2026 la lectura estuvo caída casi 2 h con la web en 200). Se deduce de las
 propias fotos: sin tablas nuevas, y la auditoría (append-only) hace de memoria para no repetir el aviso
@@ -95,8 +96,22 @@ def copia_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
     return f"No hay copia de la BD desde {cuando} (UTC). Revisa la orden backup (cron o servicio de tareas)."
 
 
+def login_frenado(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    """Algún usuario ha llegado al freno por usuario del login en los últimos ``ESPERA_MIN`` minutos: muchos PIN
+    fallidos desde varias IP, que es lo que hace quien prueba PIN en vez de quien se equivoca."""
+    usuarios = [f[0] for f in conn.execute(
+        "SELECT DISTINCT json_extract(despues_json, '$.usuario') FROM auditoria"
+        " WHERE accion = ? AND fecha_hora >= ? ORDER BY 1",
+        (auditoria.ACCION_LOGIN_FRENADO, _hace(ahora, ESPERA_MIN)),
+    )]
+    if not usuarios:
+        return None
+    return (f"Demasiados PIN fallidos desde varias IP para {', '.join(usuarios)}: alguien puede estar probando PIN. "
+            "Quien ya entró desde su móvil sigue entrando; si no es normal, cambia ese PIN desde su ficha.")
+
+
 _REGLAS = {"lectura": lectura_fallida, "reintentos": reintentos, "tarea_diaria": tarea_diaria_parada,
-           "copia": copia_parada}
+           "copia": copia_parada, "login": login_frenado}
 _ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN}
 
 
