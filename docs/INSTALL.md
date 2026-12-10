@@ -93,29 +93,33 @@ Ejemplo en Debian/Ubuntu con la app en `/opt/deca`, usuario de sistema `deca` y 
 `apt install python3.12-venv`; Debian 12 trae la 3.11 y Debian 13 la 3.13, así que ahí hay que instalar la 3.12 aparte). Todo como
 root salvo donde se indica `sudo -u deca`. Los ficheros de ejemplo están en [`deploy/`](../deploy/).
 
+El código y el entorno virtual son de root; el usuario `deca` solo escribe en `data/` (BD, PDF, fotos y la
+configuración) y `logs/`. Así la app no puede reescribir el código ni `deploy/deploy.sh`, que se ejecuta como root.
+
 ### 1. Usuario y código
 
 ```bash
 useradd --system --home-dir /opt/deca --shell /usr/sbin/nologin deca
-git clone <url-de-este-repositorio> /opt/deca
-chown -R deca:deca /opt/deca
+git clone <url-de-este-repositorio> /opt/deca      # de root: no hagas chown a deca
 ```
 
 ### 2. Entorno virtual
 
 ```bash
-sudo -u deca python3.12 -m venv /opt/deca/.venv
-sudo -u deca /opt/deca/.venv/bin/pip install -r /opt/deca/requirements.txt
+python3.12 -m venv /opt/deca/.venv
+/opt/deca/.venv/bin/pip install -r /opt/deca/requirements.txt
+/opt/deca/.venv/bin/python -m compileall -q /opt/deca/deca    # la app no puede escribir los .pyc
 ```
 
 `requirements.txt` se genera desde `uv.lock` (`uv export --no-dev --no-hashes --no-emit-project`); si
 prefieres `uv`, `uv sync --no-dev --frozen` en `/opt/deca` da el mismo entorno. En ese caso cambia también la
 línea de `pip install` de `deploy/deploy.sh` por esa orden: el script supone el entorno de `pip`.
 
-### 3. `.env`
+### 3. Fichero de configuración
 
-La configuración (`/opt/deca/.env`, permisos 600) la escribe el asistente en el paso 5. Si prefieres
-escribirla a mano, parte de `.env.example`: como mínimo `BASE_URL=https://deca.example.com` y los tres
+La configuración (`/opt/deca/data/deca.env`, permisos 600, del usuario `deca`) la escribe el asistente en el
+paso 5; la unidad systemd y el cron la buscan ahí (`DECA_CONFIG`). Si prefieres escribirla a mano, parte de
+`.env.example`: como mínimo `BASE_URL=https://deca.example.com` y los tres
 `EMPRESA_*` y, si la usas, `OPENROUTER_API_KEY`. `SECRET_KEY` es opcional: sin ella, la app genera
 `data/secret_key`.
 
@@ -139,13 +143,13 @@ usuarios. Crea `data/public` a mano como arriba: si lo crea la app, nacerá con 
 ### 5. Configuración, base de datos y primer usuario
 
 ```bash
-cd /opt/deca && sudo -u deca .venv/bin/python -m deca configurar
+cd /opt/deca && sudo -u deca env DECA_CONFIG=/opt/deca/data/deca.env .venv/bin/python -m deca configurar
 ```
 
-El asistente escribe `/opt/deca/.env` (600, del usuario `deca`), migra la BD y crea el usuario de oficina.
-Se puede repetir: conserva lo configurado y no duplica el usuario. Para cambiar un valor ya puesto, `--forzar`.
-
-El `cd` importa: la app lee el `.env` del directorio de trabajo.
+El asistente escribe `/opt/deca/data/deca.env` (600, del usuario `deca`), migra la BD y crea el usuario de
+oficina. Se puede repetir: conserva lo configurado y no duplica el usuario. Para cambiar un valor ya puesto,
+`--forzar`. Cualquier otra orden a mano (`estado`, `telegram-webhook`…) va igual: como `deca`, desde
+`/opt/deca` y con `DECA_CONFIG=/opt/deca/data/deca.env`.
 
 ### 6. Servicio
 
@@ -223,11 +227,28 @@ sudo bash /opt/deca/deploy/deploy.sh
 ```
 
 Copia la BD (con el código aún instalado, en la ruta que diga la configuración, también con otro `DATA_DIR`) y
-solo entonces hace `git pull --ff-only` como usuario `deca`, instala dependencias, migra, reinicia y espera a
-`/healthz`. Si la copia falla, no cambia nada; si algo falla después del pull, imprime los comandos para volver a
-la versión anterior (no los ejecuta). No toca nginx, cron ni systemd: si cambian los ficheros de `deploy/`,
-cópialos a mano (pasos 6–8). Rutas y usuario se pueden cambiar con `DECA_APP_DIR`, `DECA_USER`,
-`DECA_BACKUP_DIR` y `DECA_PORT`.
+solo entonces hace `git pull --ff-only` e instala dependencias como dueño del código (root), migra como `deca`,
+reinicia y espera a `/healthz`. Si la copia falla, no cambia nada; si algo falla después del pull, imprime los
+comandos para volver a la versión anterior (no los ejecuta). No toca nginx, cron ni systemd: si cambian los
+ficheros de `deploy/`, cópialos a mano (pasos 6–8). Rutas y usuario se pueden cambiar con `DECA_APP_DIR`,
+`DECA_USER`, `DECA_BACKUP_DIR`, `DECA_PORT` y `DECA_CONFIG`.
+
+### Actualizar desde una instalación anterior (código del usuario `deca`)
+
+Hasta ahora el código era de `deca` y la configuración estaba en `/opt/deca/.env`. `deploy.sh` sigue
+funcionando así, pero avisa: el usuario de la app podía modificar el guion que root ejecuta. Para pasar al
+esquema nuevo, una vez:
+
+```bash
+systemctl stop deca
+mv /opt/deca/.env /opt/deca/data/deca.env           # conserva dueño (deca) y permisos (600)
+chown root:root /opt/deca
+# todo lo de /opt/deca menos data/ y logs/ pasa a root (nunca chown -R de /opt/deca entero)
+find /opt/deca -mindepth 1 -maxdepth 1 ! -name data ! -name logs -exec chown -R root:root {} +
+cp /opt/deca/deploy/deca.service /etc/systemd/system/deca.service
+cp /opt/deca/deploy/deca.cron /etc/cron.d/deca
+systemctl daemon-reload && sudo bash /opt/deca/deploy/deploy.sh
+```
 
 ## Bot de Telegram (opcional)
 
@@ -236,7 +257,7 @@ cópialos a mano (pasos 6–8). Rutas y usuario se pueden cambiar con `DECA_APP_
    `TELEGRAM_WEBHOOK_SECRET`. Opcional: `/setcommands` con `hoy - DeCA de hoy`.
 2. Reinicia la app y registra el webhook (usa `BASE_URL`; repítelo si cambian `BASE_URL` o el secreto):
    ```bash
-   cd /opt/deca && sudo -u deca .venv/bin/python -m deca telegram-webhook     # systemd
+   cd /opt/deca && sudo -u deca env DECA_CONFIG=/opt/deca/data/deca.env .venv/bin/python -m deca telegram-webhook
    docker compose exec app python -m deca telegram-webhook                      # Docker
    ```
    `python -m deca estado` dice `telegram: sí`. Telegram tiene que poder llegar a `https://deca.example.com/telegram/webhook/…`.
@@ -309,7 +330,7 @@ en el volumen hasta que los borres.
 pero sus PDF siguen en `public/` y sus URL siguen abriendo; además, la numeración vuelve atrás y el siguiente DeCA
 puede repetir número con otro contenido. Esta orden lista los PDF públicos que la BD restaurada no tiene activos
 (con Docker, precedida de `docker compose exec app`; con systemd, como `deca` desde `/opt/deca` con el python del
-venv):
+venv y `DECA_CONFIG=/opt/deca/data/deca.env`):
 
 ```bash
 python -c "import sqlite3;from deca.config import Settings;s=Settings();a={r[0] for r in sqlite3.connect(s.db_path).execute('select uuid_url from decas where url_activa=1')};[print(p) for p in sorted(s.public_dir.glob('*.pdf')) if p.stem not in a]"
