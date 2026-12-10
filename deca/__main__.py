@@ -80,11 +80,24 @@ def _cmd_tarea_diaria(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _bd_lista(settings: Settings) -> bool:
+    """Los crones no migran: con ``DATA_DIR`` mal puesto crearían una BD vacía y fallarían con «no such table»."""
+    if settings.db_path.exists():
+        with closing(db.connect(settings)) as conn:
+            if conn.execute("PRAGMA user_version").fetchone()[0] > 0:
+                return True
+    log.error("La BD %s no existe o no está migrada: revisa DATA_DIR o ejecuta `python -m deca migrate`",
+              settings.db_path)
+    return False
+
+
 def _cmd_telegram_cola(args: argparse.Namespace) -> int:
     """Cron de cada minuto: envía los avisos pendientes de la cola. Sin Telegram, no hace nada."""
     from deca.services import telegram
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         resultado = telegram.procesar_cola(conn, settings)
     if resultado["agotadas"]:
@@ -97,6 +110,8 @@ def _cmd_vigilar(args: argparse.Namespace) -> int:
     from deca.services import vigilancia
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         vigilancia.vigilar(conn, settings)
     return EXIT_OK
@@ -107,6 +122,8 @@ def _cmd_releer_tercero(args: argparse.Namespace) -> int:
     from deca.services import fichas, terceros
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         usuario = fichas.obtener_usuario_por_login(conn, args.usuario)
         if usuario is None or usuario.rol != "oficina":

@@ -278,3 +278,19 @@ def test_crear_usuario_sin_pin_lo_pide_por_teclado(entorno: Path, monkeypatch: p
     c = _bd(entorno)
     assert verify_pin("4321", c.execute("SELECT pin_hash FROM usuarios WHERE usuario = 'eva'").fetchone()[0])
     c.close()
+
+
+@pytest.mark.parametrize("orden", [["vigilar"], ["telegram-cola"], ["releer-tercero", "--usuario", "ana", "--id", "1"]])
+def test_crones_sin_bd_fallan_sin_crearla(
+    entorno: Path, orden: list[str], caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Con DATA_DIR mal puesto creaban una BD vacía y daban errores engañosos («no such table»)."""
+    assert cli.main(orden) == 1
+    assert not (entorno / "deca.sqlite").exists()
+    assert "no existe o no está migrada" in caplog.text
+
+
+def test_crones_con_bd_sin_migrar_fallan(entorno: Path, caplog: pytest.LogCaptureFixture) -> None:
+    entorno.mkdir(parents=True)
+    sqlite3.connect(entorno / "deca.sqlite").close()
+    assert cli.main(["vigilar"]) == 1 and "no existe o no está migrada" in caplog.text
