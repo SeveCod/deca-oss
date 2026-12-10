@@ -137,3 +137,11 @@ def test_deploy_ejecuta_git_y_pip_como_el_dueno_del_codigo() -> None:
     assert 'DUENO=$(ls -ld "$APP/.git"' in deploy
     assert not re.search(r'sudo -u "\$USUARIO" (git|"\$VENV/bin/pip")', deploy)
     assert 'como_dueno git -C "$APP" pull --ff-only' in deploy and 'como_dueno "$VENV/bin/pip" install' in deploy
+
+
+def test_imagen_base_por_digest_y_dependencias_con_hashes() -> None:
+    """Cadena de suministro: la misma imagen base y los mismos paquetes que se probaron (dependabot actualiza ambos)."""
+    docker = (RAIZ / "Dockerfile").read_text("utf-8")
+    assert re.search(r"^FROM python:3\.12-slim@sha256:[0-9a-f]{64}$", docker, re.MULTILINE)
+    lineas = [x for x in (RAIZ / "requirements.txt").read_text("utf-8").splitlines() if x and x[0].isalnum()]
+    assert lineas and all("==" in x and x.endswith("\\") for x in lineas)  # cada paquete fijado y seguido de hashes

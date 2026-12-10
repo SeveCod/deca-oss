@@ -111,7 +111,7 @@ python3.12 -m venv /opt/deca/.venv
 /opt/deca/.venv/bin/python -m compileall -q /opt/deca/deca    # la app no puede escribir los .pyc
 ```
 
-`requirements.txt` se genera desde `uv.lock` (`uv export --no-dev --no-hashes --no-emit-project`); si
+`requirements.txt` se genera desde `uv.lock` (`uv export --no-dev --no-emit-project`); si
 prefieres `uv`, `uv sync --no-dev --frozen` en `/opt/deca` da el mismo entorno. En ese caso cambia también la
 línea de `pip install` de `deploy/deploy.sh` por esa orden: el script supone el entorno de `pip`.
 

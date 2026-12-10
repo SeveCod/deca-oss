@@ -31,7 +31,7 @@ jobs:
         run: uv run pytest -q
       - name: requirements.txt al día con uv.lock
         run: |
-          uv export --no-dev --no-hashes --no-emit-project -o /tmp/requirements.txt
+          uv export --no-dev --no-emit-project -o /tmp/requirements.txt
           diff <(grep -v '^#' requirements.txt) <(grep -v '^#' /tmp/requirements.txt)
 
   docker:

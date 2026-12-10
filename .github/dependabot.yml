@@ -1,5 +1,5 @@
 # Actualizaciones de dependencias. Un PR de `uv` cambia uv.lock: regenera requirements.txt en el mismo PR
-# (`uv export --no-dev --no-hashes --no-emit-project -o requirements.txt`); la CI lo comprueba y sale en rojo si no.
+# (`uv export --no-dev --no-emit-project -o requirements.txt`); la CI lo comprueba y sale en rojo si no.
 version: 2
 updates:
   - package-ecosystem: "uv"

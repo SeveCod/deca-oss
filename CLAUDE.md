@@ -27,7 +27,7 @@ uvx ruff@0.17.6 check .                        # lint (reglas en pyproject.toml;
 uv run python -m deca configurar               # asistente: empresa, URL, claves, usuario de oficina
 uv run python -m deca serve --reload           # http://127.0.0.1:8010
 uv run python -m deca estado                   # versión y configuración efectiva, sin secretos
-uv export --no-dev --no-hashes --no-emit-project -o requirements.txt   # tras cambiar dependencias
+uv export --no-dev --no-emit-project -o requirements.txt   # tras cambiar dependencias
 ```
 
 ## Reglas que no se negocian
