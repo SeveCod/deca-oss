@@ -107,6 +107,8 @@ class Settings(BaseSettings):
 
     # Nombre de la app en la web (títulos y cabecera)
     app_nombre: str = "DeCA"
+    # AGPL-3.0 §13: enlace al código fuente en el pie de todas las páginas. Si modificas la app, pon el de tu copia
+    codigo_fuente_url: str = "https://github.com/SeveCod/deca-oss"
 
     # Rutas y URL pública
     data_dir: Path = Field(default=Path("data"), description="Carpeta de datos: sqlite, pdf, public, fotos")
@@ -210,7 +212,7 @@ class Settings(BaseSettings):
             raise ValueError("solo letras sin tilde, cifras, «_» y «-» (genera uno con `openssl rand -hex 32`)")
         return v
 
-    @field_validator("base_url", "openrouter_base_url", "telegram_api_base")
+    @field_validator("base_url", "openrouter_base_url", "telegram_api_base", "codigo_fuente_url")
     @classmethod
     def _url_valida(cls, v: str) -> str:
         """Una URL mala fallaba tarde: la pública queda impresa en el QR de PDF ya emitidos (no se editan)."""

@@ -37,6 +37,7 @@ Reglas generales:
 | `DATA_DIR` | `data` | Carpeta de datos: `deca.sqlite`, `pdf/` (archivo), `public/` (PDF servidos), `fotos/`, `terceros/`… Con Docker, `docker-compose.yml` la fija en `/data`. |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP (o lista separada por comas) del proxy inverso cuyas cabeceras `X-Forwarded-*` acepta `python -m deca serve`. Cambia la IP del cliente que ven los logs y el freno del login (límite por usuario e IP; con la IP del proxy equivale al límite por usuario). Las URL se construyen siempre con `BASE_URL`. Con nginx en la misma máquina, `127.0.0.1`; con Docker, la puerta de enlace de la red del contenedor (la IP que aparece en los logs de acceso, p. ej. `172.18.0.1`). La unidad systemd de ejemplo **no** lo lee: arranca uvicorn con `--forwarded-allow-ips 127.0.0.1` fijo en `ExecStart`; si el proxy está en otra máquina, cámbialo ahí. |
 | `APP_NOMBRE` | `DeCA` | Nombre de la app en la interfaz web (títulos y cabecera). |
+| `CODIGO_FUENTE_URL` | `https://github.com/SeveCod/deca-oss` | Enlace «Código fuente» del pie de todas las páginas (AGPL-3.0 §13: quien usa la app por la red tiene que poder conseguir su código). Si has modificado la app, pon la URL de tu copia. |
 | `SESION_DIAS` | `7` | Duración de la cookie de sesión. |
 | `ZONA_HORARIA` | `Europe/Madrid` | Zona de presentación de fechas. En la BD todo se guarda en UTC. |
 
