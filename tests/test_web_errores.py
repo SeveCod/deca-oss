@@ -33,7 +33,7 @@ def test_fallo_de_disco_o_bd_da_pagina_503(
     monkeypatch.setattr(decas, "buscar", falla)
     r = oficina.get("/decas")
     assert r.status_code == 503 and "text/html" in r.headers["content-type"]
-    assert "No se ha guardado ni emitido nada" in r.text and "Content-Security-Policy" in r.headers
+    assert "base de datos ocupada" in r.text and "Content-Security-Policy" in r.headers
 
 
 def test_error_inesperado_da_pagina_500(oficina: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,3 +104,14 @@ def test_el_enlace_al_codigo_se_configura(settings: Settings) -> None:
     s = settings.model_copy(update={"codigo_fuente_url": "https://git.example.com/mi-fork"})
     with TestClient(create_app(s), base_url="https://testserver") as c:
         assert 'href="https://git.example.com/mi-fork"' in c.get("/login").text
+
+
+def test_errores_de_la_api_son_json(oficina: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from deca.services import terceros
+
+    def falla(*a: object, **kw: object) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(terceros, "importar_desde_foto", falla)
+    r = oficina.post("/api/terceros/importar-foto", files={"foto": ("a.jpg", b"x", "image/jpeg")})
+    assert r.status_code == 503 and r.json()["ok"] is False and "base de datos" in r.json()["motivo"]
