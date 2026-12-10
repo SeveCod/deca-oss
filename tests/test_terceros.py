@@ -607,7 +607,8 @@ def test_web_generar_envia_por_la_cola(
     r = c.post("/decas/nuevo/manual")
     deca_id = int(re.search(r"/decas/(\d+)", r.headers["location"]).group(1))  # type: ignore[union-attr]
     datos = {"cargador_id": str(cargador.id), "fecha_transporte": _hoy(settings).isoformat(),
-             "matricula_tractora": "1234KLM", "conductor_id": str(lucia.id), "envio_origen": ["Vigo"],
+             "matricula_tractora": "1234KLM", "matricula_semirremolque": "R9876BCD",
+             "conductor_id": str(lucia.id), "envio_origen": ["Vigo"],
              "envio_destino": ["Porriño"], "envio_naturaleza": ["Acero"], "envio_peso_kg": ["100"],
              "envio_magnitud_alternativa": [""], "envio_foto_id": [""]}
     assert "msg=generado" in c.post(f"/decas/{deca_id}/generar", data=datos).headers["location"]

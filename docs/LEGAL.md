@@ -39,7 +39,7 @@ efectivo**. El PDF los rotula así.
 | d | Naturaleza y peso de la mercancía (u otra magnitud si el peso exacto es difícil) | De la foto, confirmado; uno por línea. Basta el nombre genérico del producto. |
 | e | Autorización especial de circulación, si aplica | Ficha del vehículo. |
 | f | Fecha de realización del transporte | Por defecto el día; editable. |
-| g | Matrícula (en conjunto articulado, tractora y semirremolque) | Selector de vehículos, con el remolque habitual de la tractora precargado. |
+| g | Matrícula (en conjunto articulado, tractora y semirremolque) | Selector de vehículos, con el remolque habitual de la tractora precargado. Si la matrícula es de una tractora de la flota, sin semirremolque no se genera; un rígido o un vehículo fuera de la flota puede ir sin él. |
 | h | Observaciones o reservas, si las piden las partes | Campo libre opcional. |
 
 Sin un dato obligatorio la app no genera el PDF. Además añade un número de documento propio (`AA-NNNNN`), la

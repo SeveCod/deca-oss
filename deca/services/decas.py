@@ -555,7 +555,21 @@ def _albaranes_ya_emitidos(conn: sqlite3.Connection, deca: Deca, envios: list[En
 def _validar_emision(conn: sqlite3.Connection, deca: Deca, envios: list[Envio], cargador: Cargador) -> list[str]:
     """Art. 6 y, si está bien, que ningún albarán esté ya en otro DeCA vivo. Punto único de ``generar`` y
     ``modificar``: un camino nuevo que emita DeCA no se salta la guarda."""
-    return validar_art6(deca, envios, cargador) or _albaranes_ya_emitidos(conn, deca, envios)
+    return (validar_art6(deca, envios, cargador) + _semirremolque_de_tractora(conn, deca)
+            or _albaranes_ya_emitidos(conn, deca, envios))
+
+
+def _semirremolque_de_tractora(conn: sqlite3.Connection, deca: Deca) -> list[str]:
+    """Art. 6 g): en un conjunto articulado van las dos matrículas. Solo se sabe que lo es si la matrícula es de
+    una tractora de la flota; un rígido o un vehículo fuera de la flota siguen pudiendo ir sin semirremolque."""
+    if (deca.matricula_semirremolque or "").strip():
+        return []
+    fila = conn.execute(
+        "SELECT tipo FROM vehiculos WHERE matricula = ?", (normalizar_matricula(deca.matricula_tractora),)
+    ).fetchone()
+    if fila is not None and fila["tipo"] == "tractora":
+        return [f"La tractora {deca.matricula_tractora} necesita la matrícula del semirremolque (art. 6 g)"]
+    return []
 
 
 def generar(conn: sqlite3.Connection, settings: Settings, deca_id: int, usuario: Usuario) -> Deca:

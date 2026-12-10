@@ -12,7 +12,7 @@ from pypdf import PdfReader
 
 from deca.config import Settings
 from deca.models import Deca, DecaForm, EnvioForm, Usuario
-from deca.services import decas, publicacion
+from deca.services import decas, fichas, publicacion
 from deca.services.pdf import fmt_peso
 from deca.services.qr import qr_png
 from deca.tiempo import parse_iso
@@ -76,12 +76,39 @@ def test_texto_contiene_los_datos_del_art6(settings: Settings, generado: Deca, c
 
 
 def test_sin_autorizacion_ni_semirremolque_pone_no_aplica(
-    settings: Settings, deca_generado: Callable[..., Deca]
+    conn: sqlite3.Connection, settings: Settings, deca_generado: Callable[..., Deca]
 ) -> None:
-    d = deca_generado(matricula_semirremolque=None, autorizacion_especial=None)
+    rigido = fichas.crear_vehiculo(conn, matricula="0000AAA", tipo="rigido")
+    d = deca_generado(matricula_tractora=rigido.matricula, matricula_semirremolque=None, autorizacion_especial=None)
     texto = _texto(_pdf(settings, d))
     assert "Semirremolque: No aplica" in texto
     assert "Autorización especial de circulación: No aplica" in texto
+
+
+def test_tractora_de_la_flota_sin_semirremolque_no_genera(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario, hacer_form: Callable[..., DecaForm],
+) -> None:
+    """Art. 6 g): conjunto articulado = tractora y semirremolque. ``hacer_form`` usa una tractora de la flota."""
+    b = decas.crear_borrador(conn, hacer_form(matricula_semirremolque=None), usuario_oficina, settings)
+    with pytest.raises(decas.ValidacionError) as exc:
+        decas.generar(conn, settings, b.id, usuario_oficina)
+    assert any("semirremolque" in e for e in exc.value.errores)
+
+
+def test_modificar_tampoco_quita_el_semirremolque_a_una_tractora(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario,
+    deca_generado: Callable[..., Deca], hacer_form: Callable[..., DecaForm],
+) -> None:
+    d = deca_generado()
+    with pytest.raises(decas.ValidacionError):
+        decas.modificar(conn, settings, d.id, hacer_form(matricula_semirremolque=None), "Sin remolque", usuario_oficina)
+
+
+def test_vehiculo_fuera_de_la_flota_sin_semirremolque_genera(
+    settings: Settings, deca_generado: Callable[..., Deca]
+) -> None:
+    d = deca_generado(matricula_tractora="0000AAB", matricula_semirremolque=None)
+    assert "Semirremolque: No aplica" in _texto(_pdf(settings, d))
 
 
 def test_metadatos(
