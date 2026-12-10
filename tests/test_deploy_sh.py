@@ -27,6 +27,7 @@ def entorno(tmp_path: Path) -> dict[str, Path]:
         pytest.skip("sin bash")
     app, binarios, registro = tmp_path / "app", tmp_path / "bin", tmp_path / "registro.txt"
     (app / ".venv" / "bin").mkdir(parents=True)
+    (app / ".git").mkdir()
     binarios.mkdir()
     bd = tmp_path / "datos" / "deca.sqlite"
     bd.parent.mkdir()
@@ -42,7 +43,7 @@ def entorno(tmp_path: Path) -> dict[str, Path]:
     _ejecutable(binarios / "curl", "echo ok\n")
     _ejecutable(binarios / "sleep", "exit 0\n")
     _ejecutable(app / ".venv" / "bin" / "pip", log)
-    _ejecutable(app / ".venv" / "bin" / "python", log + f"""
+    _ejecutable(app / ".venv" / "bin" / "python", log + f'echo "DECA_CONFIG=$DECA_CONFIG" >> {registro}\n' + f"""
 if [[ "$1" == "-c" ]]; then echo {bd}; exit 0; fi
 [[ "$*" == *"$FALLA"* ]] && exit 1
 exit 0
@@ -105,3 +106,16 @@ def test_con_data_dir_relativo_copia_aunque_se_lance_desde_otro_directorio(
                        timeout=60)
     assert r.returncode == 0, r.stderr
     assert "-m deca backup" in entorno["registro"].read_text(encoding="utf-8"), r.stdout
+
+
+def test_las_ordenes_de_la_app_llevan_la_configuracion_del_servicio(entorno: dict[str, Path]) -> None:
+    r, pasos = _desplegar(entorno)
+    assert r.returncode == 0, r.stderr
+    assert f"DECA_CONFIG={entorno['app']}/data/deca.env" in pasos
+
+
+def test_avisa_si_el_codigo_no_es_de_root(entorno: dict[str, Path]) -> None:
+    """Aquí el .git es del usuario que corre la suite (no root): instalación anterior, sigue pero avisa."""
+    r, pasos = _desplegar(entorno)
+    assert r.returncode == 0 and "puede modificar este guion" in r.stderr
+    assert any("pull --ff-only" in p for p in pasos)

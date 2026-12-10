@@ -16,8 +16,8 @@ Reglas generales:
 - Sin comillas. Cuidado con `$`: Docker Compose (`env_file`) sustituye por una variable un `$` seguido de letras
   o de `{`; el lector del `.env` de la app, solo `${…}` (`$HOME` llega tal cual). Un `$` al final de una regex llega intacto
   (comprobado con compose y con el `.env`). En compose, `$$` da un `$` literal.
-- En expresiones regulares usa `[0-9]` en vez de `\d`: con compose y con el `.env` de la app la barra llega
-  intacta (comprobado), pero no se ha verificado cómo la trata `EnvironmentFile` de systemd.
+- En expresiones regulares usa `[0-9]` en vez de `\d`: con compose y con el lector de la app la barra llega
+  intacta (comprobado). La unidad systemd de ejemplo ya no carga el fichero con `EnvironmentFile`: lo lee la app.
 - `PESO_MAX_CARGA_KG=` vacía equivale a no definirla. El resto de variables numéricas no pueden quedar vacías (impiden arrancar): coméntalas para usar su valor por defecto.
 - La app no arranca, y nombra la variable, si una URL (`BASE_URL`, `OPENROUTER_BASE_URL`, `TELEGRAM_API_BASE`) no
   empieza por `https://` o `http://` o no se puede analizar, si `BASE_URL` lleva ruta (es solo el origen), si `ZONA_HORARIA` no existe, o si `SESION_DIAS`, un

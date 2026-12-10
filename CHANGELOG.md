@@ -10,6 +10,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
 
 ### Cambiado
+- Instalación con systemd: el código y el entorno virtual pasan a ser de root, y la configuración a
+  `/opt/deca/data/deca.env` (`DECA_CONFIG` en la unidad y el cron, como en Docker). Antes el usuario `deca`
+  podía reescribir el código y `deploy/deploy.sh`, que se ejecuta como root. `deploy.sh` hace git y pip como el
+  dueño del código y sigue sirviendo en instalaciones anteriores (con un aviso); cómo pasar al esquema nuevo, en
+  docs/INSTALL.md («Actualizar desde una instalación anterior»).
 - El conductor de un DeCA tiene que ser un usuario con rol de conductor (la interfaz ya solo ofrecía esos; ahora
   lo exige también el servicio, al crear, editar y modificar). Al modificar se comprueba además que el cargador y
   el conductor existan.
