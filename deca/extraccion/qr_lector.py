@@ -94,6 +94,15 @@ def textos_en_foto(datos: bytes) -> list[str]:
         return []
 
 
+def es_imagen(datos: bytes) -> bool:
+    """¿Pillow reconoce los bytes como JPEG/PNG? Solo lee la cabecera."""
+    try:
+        with Image.open(io.BytesIO(datos), formats=FORMATOS_ADMITIDOS):
+            return True
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return False
+
+
 def urls_en_foto(datos: bytes) -> list[str]:
     """URLs de los QR de una foto; lista vacía si no es una imagen."""
     return [t for t in textos_en_foto(datos) if es_url(t)]

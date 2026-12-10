@@ -431,6 +431,8 @@ def usuario_pin(
 def usuario_telegram_desvincular(
     usuario_id: int, usuario: Usuario = Depends(requiere_oficina), conn: sqlite3.Connection = Depends(get_conn)
 ) -> Response:
+    if fichas.obtener_usuario(conn, usuario_id).telegram_chat_id is None:
+        return redir(f"/usuarios/{usuario_id}/editar", "sin_telegram")
     antes = auditoria.instantanea_ficha(conn, "usuarios", usuario_id)
     u = fichas.desvincular_telegram(conn, usuario_id)
     _auditar(conn, usuario, "desvincular_telegram_usuarios", "usuarios", usuario_id, antes)

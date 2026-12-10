@@ -461,6 +461,7 @@ class QrDeFoto:
 
     tercero: ResultadoImportacion | None = None
     motivo_sin_deca: str | None = None  # había QR con URL pero ninguna descargó un PDF (el último motivo)
+    es_imagen: bool = True  # False: el fichero no es una foto (y no se buscó ningún QR)
 
 
 def importar_desde_foto(
@@ -471,6 +472,9 @@ def importar_desde_foto(
     ``avisar_fallo``, se avisa a oficina una sola vez (por la última); sin ``avisar_fallo`` no se avisa,
     porque la foto puede ser un albarán normal con su propio QR."""
     res = QrDeFoto()
+    if not qr_lector.es_imagen(datos):
+        res.es_imagen = False
+        return res
     ultima: str | None = None
     for url in qr_lector.urls_en_foto(datos):
         try:

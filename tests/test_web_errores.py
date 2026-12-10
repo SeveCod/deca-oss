@@ -55,3 +55,17 @@ def test_id_no_numerico_da_pagina_404_en_castellano(oficina: TestClient) -> None
 def test_formulario_publico_incompleto_da_pagina_422(oficina: TestClient) -> None:
     r = oficina.post("/v/00000000-0000-4000-8000-000000000000")
     assert r.status_code == 422 and "text/html" in r.headers["content-type"] and "Field required" not in r.text
+
+
+@pytest.mark.parametrize("datos", [b"", b"no soy una imagen", b"%PDF-1.7 hola"])
+def test_importar_foto_que_no_es_imagen_lo_dice(oficina: TestClient, datos: bytes) -> None:
+    """Antes decía «No encuentro un QR… Acércate», como si fuera una foto desenfocada."""
+    r = oficina.post("/api/terceros/importar-foto", files={"foto": ("a.jpg", datos, "image/jpeg")})
+    assert r.status_code == 422 and "no es una foto" in r.json()["motivo"]
+
+
+def test_desvincular_sin_telegram_no_dice_que_desvinculo(
+    oficina: TestClient, usuario_conductor: Usuario,
+) -> None:
+    r = oficina.post(f"/usuarios/{usuario_conductor.id}/telegram/desvincular")
+    assert r.status_code == 303 and r.headers["location"].endswith("sin_telegram")
