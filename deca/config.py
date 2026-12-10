@@ -5,6 +5,7 @@ Las claves de OpenRouter y el secreto de sesión nunca se escriben en código.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import secrets
@@ -73,6 +74,9 @@ def escribir_privado(ruta: Path, texto: str) -> None:
     escribir_atomico(ruta, texto.encode("utf-8"), 0o600)
 
 
+_DECA_CONFIG_AVISADO: set[str] = set()
+
+
 class Settings(BaseSettings):
     """Ajustes de la aplicación; cada campo se puede fijar con la variable de entorno homónima."""
 
@@ -93,6 +97,11 @@ class Settings(BaseSettings):
         extra = os.environ.get("DECA_CONFIG", "").strip()
         if not extra:
             return init_settings, env_settings, dotenv_settings, file_secret_settings
+        if not Path(extra).is_file() and extra not in _DECA_CONFIG_AVISADO:  # una vez por proceso: los crones
+            _DECA_CONFIG_AVISADO.add(extra)                                   # crean Settings a menudo
+            logging.getLogger("deca.config").warning(
+                "DECA_CONFIG=%s no existe: se usan solo el entorno y .env (si aún no has configurado la app, "
+                "ejecuta `python -m deca configurar`)", extra)
         adicional = DotEnvSettingsSource(settings_cls, env_file=extra, env_file_encoding="utf-8")
         return init_settings, env_settings, adicional, dotenv_settings, file_secret_settings
 
