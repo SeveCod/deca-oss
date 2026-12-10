@@ -18,7 +18,7 @@ from deca.web.app import FiltroRutasSecretas
 
 
 def _otro(conn: sqlite3.Connection) -> Cargador:
-    return fichas.crear_cargador(conn, razon_social="Otra S.L.", nif="B00000022", domicilio="Castrolán")
+    return fichas.crear_cargador(conn, razon_social="Otra S.L.", nif="B00000026", domicilio="Castrolán")
 
 
 def test_renovar_y_revocar(conn: sqlite3.Connection, cargador: Cargador) -> None:

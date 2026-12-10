@@ -170,7 +170,7 @@ def test_documento_png_de_oficina_con_regla_del_vehiculo(
     client: TestClient, red: Red, conn: sqlite3.Connection, cargador: Cargador,  # noqa: F811
     oficina: Usuario,
 ) -> None:
-    otro = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="A00000001", domicilio="Fontelo")
+    otro = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="A00000000", domicilio="Fontelo")
     veh = fichas.crear_vehiculo(conn, matricula="2222BBB", tipo="tractora", cargador_defecto_id=otro.id,
                                 destino_defecto="PIEJEM, Fontelo")
     fichas.actualizar_usuario(conn, oficina.id, vehiculo_habitual_id=veh.id)
@@ -283,7 +283,7 @@ def test_album_de_dos_fotos_un_borrador_con_un_movimiento_por_albaran(
 def test_album_no_pisa_lo_editado_por_una_persona(
     client: TestClient, red: Red, conn: sqlite3.Connection, cargador: Cargador, lucia: Usuario,  # noqa: F811
 ) -> None:
-    otro = fichas.crear_cargador(conn, razon_social="Transportes Bouzas S.L.", nif="B36999999",
+    otro = fichas.crear_cargador(conn, razon_social="Transportes Otro Ejemplo S.L.", nif="B00000091",
                                  domicilio="Vigo")
     red.openrouter.side_effect = [
         _modelo(naturaleza={"valor": None, "confianza": "baja"}),
@@ -311,7 +311,7 @@ def test_album_no_pisa_lo_editado_por_una_persona(
     assert "Albarán 2 añadido al borrador" in red.textos()[-1]
     # El bot anuncia el cargador que eligió la persona, no el que sugiere la foto nueva
     assert "Cargador: Conservas Ejemplo S.A. (elegido en la app)" in red.textos()[-1]
-    assert "Bouzas S.L." not in red.textos()[-1]
+    assert "Otro Ejemplo S.L." not in red.textos()[-1]
 
 
 def test_album_la_confianza_del_cargador_es_la_de_la_fusion(

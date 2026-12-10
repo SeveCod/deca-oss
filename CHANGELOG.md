@@ -6,6 +6,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## Sin publicar
 
 ### Cambiado
+- El NIF de un cargador con forma de NIF español (DNI, NIE o CIF) se comprueba con su letra o dígito de control,
+  como el de la empresa; un NIF extranjero se sigue aceptando tal cual. Una ficha ya guardada con un NIF mal
+  escrito no cambia, pero al editarla hay que corregirlo.
 - Cotas contra errores de tecleo al emitir: una fecha de transporte a más de 31 días vista (un 2062 por 2026
   dejaba la URL pública sin retirar nunca) o un peso de más de 1.000 t no generan el DeCA. Hacia el pasado no hay
   cota.

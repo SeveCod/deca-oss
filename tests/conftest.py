@@ -119,7 +119,7 @@ def usuario_conductor(conn: sqlite3.Connection) -> Usuario:
 @pytest.fixture
 def cargador(conn: sqlite3.Connection) -> Cargador:
     return fichas.crear_cargador(
-        conn, razon_social="Conservas Ejemplo S.A.", nif="A00000011",
+        conn, razon_social="Conservas Ejemplo S.A.", nif="A00000018",
         domicilio="Avenida de Beiramar 20, 36202 Vigo", email="trafico@conservas.test",
     )
 

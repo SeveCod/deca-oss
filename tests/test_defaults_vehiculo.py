@@ -34,7 +34,7 @@ CREATE TABLE envios (
   foto_id INTEGER REFERENCES fotos(id));
 CREATE TABLE decas (id INTEGER PRIMARY KEY);  -- reducida: la migración v12 le añade columnas
 INSERT INTO cargadores (razon_social, nif, domicilio, creado_en)
-  VALUES ('Piensos Ejemplo S.A.', 'A00000001', 'Fontelo', '2026-09-01T00:00:00Z');
+  VALUES ('Piensos Ejemplo S.A.', 'A00000000', 'Fontelo', '2026-09-01T00:00:00Z');
 INSERT INTO vehiculos (matricula, tipo, creado_en) VALUES ('1111CCC', 'tractora', '2026-09-01T00:00:00Z');
 PRAGMA user_version = 1;
 """
