@@ -25,7 +25,7 @@ uv run python -m deca serve --reload
 Si cambias dependencias, regenera `requirements.txt` (lo usan Docker y la instalación con pip):
 
 ```bash
-uv export --no-dev --no-hashes --no-emit-project -o requirements.txt
+uv export --no-dev --no-emit-project -o requirements.txt
 ```
 
 Los PR de Dependabot de Python (`.github/dependabot.yml`, ecosistema `uv`) solo tocan `uv.lock`: la CI sale en
