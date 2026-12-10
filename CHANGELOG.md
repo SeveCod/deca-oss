@@ -6,6 +6,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## Sin publicar
 
 ### Cambiado
+- El conductor de un DeCA tiene que ser un usuario con rol de conductor (la interfaz ya solo ofrecía esos; ahora
+  lo exige también el servicio, al crear, editar y modificar). Al modificar se comprueba además que el cargador y
+  el conductor existan.
 - El NIF de un cargador con forma de NIF español (DNI, NIE o CIF) se comprueba con su letra o dígito de control,
   como el de la empresa; un NIF extranjero se sigue aceptando tal cual. Una ficha ya guardada con un NIF mal
   escrito no cambia, pero al editarla hay que corregirlo.
