@@ -316,3 +316,28 @@ Recuentos sacados de las tablas de este fichero (filas con commit).
 
 No aplicado: reescribir la historia pública exige `git push --force` (prohibido sin excepción en la configuración
 del usuario); queda como acción manual. Las propuestas siguen sin decidir.
+
+## Propuestas aplicadas («dale a todo», 2026-12-10)
+
+Una por commit, cada una con un test que falla sin el cambio (comprobado revirtiéndolo), salvo las de solo
+documentación o CI.
+
+| Id | Qué | Valor elegido |
+| --- | --- | --- |
+| R13/B8 | Páginas de error propias (404/413/422/500/503) con CSP; JSON bajo `/api/`; mensajes honestos al importar algo que no es una foto y al desvincular sin Telegram | el 503 no promete que no se guardó nada |
+| R8 | `vigilar`, `telegram-cola` y `releer-tercero` no crean una BD vacía | error si no existe o `user_version` = 0 |
+| R14 | Tope de cuerpo en la app, también por trozos | 25 MB (el de nginx) |
+| R15 | `configurar` comprueba PIN y usuario antes de escribir | — |
+| R16 | Aviso si `DECA_CONFIG` no existe | solo en `serve` y `estado` (en Docker es lo normal antes de configurar) |
+| R17 | `serve --port` fuera de 1–65535 | error de argparse |
+| ROB5/B3 | Cotas al emitir | rechazar: fecha a más de 31 días vista, peso > 1.000 t; sin cota hacia el pasado |
+| B5b | Dígito de control del NIF del cargador | solo si tiene forma de NIF español; los extranjeros pasan. Fichas ya guardadas: sin validar contra datos reales |
+| B6 | El conductor tiene que tener rol de conductor | también al modificar |
+| H5 | Enlace «Código fuente» (AGPL §13) en todas las páginas | `CODIGO_FUENTE_URL`, por defecto el repo original |
+| H7 | Código y venv de root; configuración en `data/deca.env` | simulacro de `deploy.sh` en contenedor, layouts nuevo y anterior + migración; systemd real no verificado |
+| S7 | Imagen por digest, requirements con hashes | digest del índice multiplataforma (`imagetools inspect`) |
+| DUP3 | `/hoy` del bot y `/conductor` con la misma regla | la de la web: emitidos de hoy + abiertos de cualquier otro día |
+| DUP6 | Número a la española en `deca/numeros.py` | la regla de capas de `extraccion` pasa a «`config` y `numeros`» |
+| CI | Job e2e en Chromium | Playwright 1.65.3; un salto es un fallo |
+
+Medido al cerrar: 1016 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada.
