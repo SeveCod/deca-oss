@@ -14,7 +14,8 @@ En las dos hace falta:
   el login por PIN solo se frena en la app (sin bloqueo) y el límite de peticiones por IP lo pone el proxy
   ([SECURITY.md](../SECURITY.md)). El proxy debe limitar también el tamaño del cuerpo de las peticiones
   (nginx: `client_max_body_size 25m`, ya en la plantilla; Caddy: `request_body { max_size 25MB }`; Traefik:
-  middleware `buffering` con `maxRequestBodyBytes`): la app no lo limita antes de leer un formulario.
+  middleware `buffering` con `maxRequestBodyBytes`). La app también rechaza (413) lo que pase de 25 MB, pero el
+  proxy lo corta antes de que ocupe una conexión con la app.
 - Opcional: una clave de [OpenRouter](https://openrouter.ai) para leer las fotos y un bot de Telegram.
 
 Recursos: la app es un único proceso Python con SQLite; un servidor pequeño (1–2 GB de RAM) basta.
