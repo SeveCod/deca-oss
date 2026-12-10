@@ -151,4 +151,5 @@ Sin sesión solo responden, además de `/login`, `/logout` (sin sesión solo bor
 
 El PDF lleva los ocho datos del art. 6 con «Cargador contractual» y «Transportista efectivo» rotulados; texto
 seleccionable; `/CreationDate` y `/ModDate`; la única imagen es el QR (la foto jamás se incrusta); ≤ 5 MB; sin
-un dato obligatorio no hay PDF. Ver [LEGAL.md](LEGAL.md).
+un dato obligatorio no hay PDF, ni con texto que la fuente del PDF (Helvetica, cp1252) no puede escribir: saldría «■»
+y el dato dejaría de ser fiel. Ver [LEGAL.md](LEGAL.md).
