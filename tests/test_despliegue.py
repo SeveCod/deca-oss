@@ -115,3 +115,33 @@ def test_la_unidad_systemd_arranca_por_la_cli() -> None:
     texto = (RAIZ / "deploy" / "deca.service").read_text("utf-8")
     assert re.search(r"^ExecStart=/opt/deca/\.venv/bin/python -m deca serve --host 127\.0\.0\.1 --port 8010$", texto,
                      re.MULTILINE)
+
+
+CONFIG_SYSTEMD = "DECA_CONFIG=/opt/deca/data/deca.env"
+
+
+def test_servicio_cron_y_deploy_leen_la_misma_configuracion_en_data() -> None:
+    """El código es de root y la app no puede escribir fuera de data/ y logs/: la configuración vive en data/."""
+    servicio = (RAIZ / "deploy" / "deca.service").read_text("utf-8")
+    cron = (RAIZ / "deploy" / "deca.cron").read_text("utf-8")
+    deploy = (RAIZ / "deploy" / "deploy.sh").read_text("utf-8")
+    assert f"Environment={CONFIG_SYSTEMD}" in servicio and "EnvironmentFile" not in servicio
+    assert re.search(rf"^{CONFIG_SYSTEMD}$", cron, re.MULTILINE)
+    assert 'CONFIG="${DECA_CONFIG:-$APP/data/deca.env}"' in deploy and 'DECA_CONFIG="$CONFIG"' in deploy
+
+
+def test_deploy_ejecuta_git_y_pip_como_el_dueno_del_codigo() -> None:
+    """Como root si el código es de root (la app no puede reescribir lo que root ejecuta); git, además, se niega
+    a trabajar en un repo de otro usuario."""
+    deploy = (RAIZ / "deploy" / "deploy.sh").read_text("utf-8")
+    assert 'DUENO=$(ls -ld "$APP/.git"' in deploy
+    assert not re.search(r'sudo -u "\$USUARIO" (git|"\$VENV/bin/pip")', deploy)
+    assert 'como_dueno git -C "$APP" pull --ff-only' in deploy and 'como_dueno "$VENV/bin/pip" install' in deploy
+
+
+def test_imagen_base_por_digest_y_dependencias_con_hashes() -> None:
+    """Cadena de suministro: la misma imagen base y los mismos paquetes que se probaron (dependabot actualiza ambos)."""
+    docker = (RAIZ / "Dockerfile").read_text("utf-8")
+    assert re.search(r"^FROM python:3\.12-slim@sha256:[0-9a-f]{64}$", docker, re.MULTILINE)
+    lineas = [x for x in (RAIZ / "requirements.txt").read_text("utf-8").splitlines() if x and x[0].isalnum()]
+    assert lineas and all("==" in x and x.endswith("\\") for x in lineas)  # cada paquete fijado y seguido de hashes

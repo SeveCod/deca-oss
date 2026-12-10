@@ -27,6 +27,7 @@ def entorno(tmp_path: Path) -> dict[str, Path]:
         pytest.skip("sin bash")
     app, binarios, registro = tmp_path / "app", tmp_path / "bin", tmp_path / "registro.txt"
     (app / ".venv" / "bin").mkdir(parents=True)
+    (app / ".git").mkdir()
     binarios.mkdir()
     bd = tmp_path / "datos" / "deca.sqlite"
     bd.parent.mkdir()
@@ -41,8 +42,10 @@ def entorno(tmp_path: Path) -> dict[str, Path]:
     _ejecutable(binarios / "install", log)
     _ejecutable(binarios / "curl", "echo ok\n")
     _ejecutable(binarios / "sleep", "exit 0\n")
+    # Dueño del .git simulado (DUENO_GIT): el resultado no depende de quién ejecute la suite
+    _ejecutable(binarios / "ls", 'echo "drwxr-xr-x 2 ${DUENO_GIT:-root} grupo 64 dic 10 12:00 ${@: -1}"\n')
     _ejecutable(app / ".venv" / "bin" / "pip", log)
-    _ejecutable(app / ".venv" / "bin" / "python", log + f"""
+    _ejecutable(app / ".venv" / "bin" / "python", log + f'echo "DECA_CONFIG=$DECA_CONFIG" >> {registro}\n' + f"""
 if [[ "$1" == "-c" ]]; then echo {bd}; exit 0; fi
 [[ "$*" == *"$FALLA"* ]] && exit 1
 exit 0
@@ -50,9 +53,10 @@ exit 0
     return {"app": app, "bin": binarios, "registro": registro, "guion": tmp_path / "deploy.sh"}
 
 
-def _desplegar(e: dict[str, Path], falla: str = "nada-falla") -> tuple[subprocess.CompletedProcess[str], list[str]]:
+def _desplegar(e: dict[str, Path], falla: str = "nada-falla",
+               dueno: str = "root") -> tuple[subprocess.CompletedProcess[str], list[str]]:
     env = {**os.environ, "PATH": f"{e['bin']}:{os.environ['PATH']}", "DECA_APP_DIR": str(e["app"]),
-           "DECA_BACKUP_DIR": str(e["app"] / "backups"), "FALLA": falla}
+           "DECA_BACKUP_DIR": str(e["app"] / "backups"), "FALLA": falla, "DUENO_GIT": dueno}
     r = subprocess.run(["bash", str(e["guion"])], env=env, capture_output=True, text=True, timeout=60)
     pasos = e["registro"].read_text(encoding="utf-8").splitlines() if e["registro"].exists() else []
     return r, pasos
@@ -105,3 +109,21 @@ def test_con_data_dir_relativo_copia_aunque_se_lance_desde_otro_directorio(
                        timeout=60)
     assert r.returncode == 0, r.stderr
     assert "-m deca backup" in entorno["registro"].read_text(encoding="utf-8"), r.stdout
+
+
+def test_las_ordenes_de_la_app_llevan_la_configuracion_del_servicio(entorno: dict[str, Path]) -> None:
+    r, pasos = _desplegar(entorno)
+    assert r.returncode == 0, r.stderr
+    assert f"DECA_CONFIG={entorno['app']}/data/deca.env" in pasos
+
+
+def test_avisa_si_el_codigo_no_es_de_root(entorno: dict[str, Path]) -> None:
+    """Instalación anterior (código de deca): sigue, pero avisa."""
+    r, pasos = _desplegar(entorno, dueno="deca")
+    assert r.returncode == 0 and "puede modificar este guion" in r.stderr
+    assert any("pull --ff-only" in p for p in pasos)
+
+
+def test_con_el_codigo_de_root_no_avisa(entorno: dict[str, Path]) -> None:
+    r, _ = _desplegar(entorno, dueno="root")
+    assert r.returncode == 0 and "puede modificar" not in r.stderr

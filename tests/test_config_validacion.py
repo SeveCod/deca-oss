@@ -83,3 +83,4 @@ def test_base_url_es_un_origen_sin_ruta(url: str) -> None:
         Settings(_env_file=None, base_url=url)
     assert Settings(_env_file=None, base_url="https://deca.example.com/").base_url
     assert Settings(_env_file=None, openrouter_base_url="https://openrouter.ai/api/v1").openrouter_base_url
+

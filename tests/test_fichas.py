@@ -24,10 +24,10 @@ def test_migrate_idempotente_y_version(conn: sqlite3.Connection) -> None:
 
 
 def test_cargador_alta_edicion_baja(conn: sqlite3.Connection) -> None:
-    c = fichas.crear_cargador(conn, razon_social=" Frío Ejemplo S.L. ", nif="b-00 000 022", domicilio="Vigo")
-    assert c.nif == "B00000022" and c.razon_social == "Frío Ejemplo S.L." and c.activo
+    c = fichas.crear_cargador(conn, razon_social=" Frío Ejemplo S.L. ", nif="b-00 000 026", domicilio="Vigo")
+    assert c.nif == "B00000026" and c.razon_social == "Frío Ejemplo S.L." and c.activo
     c2 = fichas.actualizar_cargador(conn, c.id, domicilio="Rúa Nova 3, Vigo", email="a@b.test")
-    assert c2.domicilio == "Rúa Nova 3, Vigo" and c2.email == "a@b.test" and c2.nif == "B00000022"
+    assert c2.domicilio == "Rúa Nova 3, Vigo" and c2.email == "a@b.test" and c2.nif == "B00000026"
     fichas.baja_cargador(conn, c.id)
     assert fichas.obtener_cargador(conn, c.id).activo is False
     assert c.id not in [x.id for x in fichas.listar_cargadores(conn)]
@@ -36,12 +36,12 @@ def test_cargador_alta_edicion_baja(conn: sqlite3.Connection) -> None:
 
 
 def test_cargador_nif_unico(conn: sqlite3.Connection) -> None:
-    fichas.crear_cargador(conn, razon_social="Uno", nif="A11111111", domicilio="X")
+    fichas.crear_cargador(conn, razon_social="Uno", nif="A00000034", domicilio="X")
     with pytest.raises(fichas.DuplicadoError):
-        fichas.crear_cargador(conn, razon_social="Dos", nif="a-11111111", domicilio="Y")
-    otro = fichas.crear_cargador(conn, razon_social="Tres", nif="A22222222", domicilio="Z")
+        fichas.crear_cargador(conn, razon_social="Dos", nif="a-00000034", domicilio="Y")
+    otro = fichas.crear_cargador(conn, razon_social="Tres", nif="A00000042", domicilio="Z")
     with pytest.raises(fichas.DuplicadoError):
-        fichas.actualizar_cargador(conn, otro.id, nif="A11111111")
+        fichas.actualizar_cargador(conn, otro.id, nif="A00000034")
 
 
 def test_cargador_campos_obligatorios(conn: sqlite3.Connection) -> None:
@@ -134,3 +134,22 @@ def test_un_nif_que_solo_tiene_separadores_es_obligatorio(conn: sqlite3.Connecti
 def test_una_matricula_que_solo_tiene_separadores_es_obligatoria(conn: sqlite3.Connection) -> None:
     with pytest.raises(fichas.FichaError, match="obligatorio"):
         fichas.crear_vehiculo(conn, matricula="---", tipo="tractora")
+
+
+@pytest.mark.parametrize("nif", ["B00000001", "12345678A", "X0000000A", "A00000001"])
+def test_cargador_con_nif_espanol_mal_escrito_no_se_guarda(conn: sqlite3.Connection, nif: str) -> None:
+    """La letra o el dígito de control, como el NIF de la empresa en ``configurar`` (un dígito cambiado se colaba)."""
+    with pytest.raises(fichas.FichaError, match="control"):
+        fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif=nif, domicilio="Calle Ejemplo 1, Vigo")
+
+
+@pytest.mark.parametrize("nif", ["B00000026", "00000000T", "X0000000T", "PT500000000", "FR00000000000"])
+def test_cargador_con_nif_valido_o_extranjero_se_guarda(conn: sqlite3.Connection, nif: str) -> None:
+    c = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif=nif, domicilio="Calle Ejemplo 1, Vigo")
+    assert c.nif == nif
+
+
+def test_editar_cargador_tambien_comprueba_el_nif(conn: sqlite3.Connection) -> None:
+    c = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="B00000026", domicilio="Calle 1, Vigo")
+    with pytest.raises(fichas.FichaError, match="control"):
+        fichas.actualizar_cargador(conn, c.id, nif="B00000027")

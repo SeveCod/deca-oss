@@ -30,6 +30,7 @@ from deca.extraccion.esquema import (
     ExtraccionResult,
     LecturaTercero,
 )
+from deca.numeros import con_punto_decimal
 
 logger = logging.getLogger("deca.extraccion")
 
@@ -82,7 +83,6 @@ def system_prompt(settings: Settings) -> str:
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
 _PESO = re.compile(r"^([\d.,]+)\s*([a-zñ.]*)$")
-_MILES_PUNTO = re.compile(r"^\d{1,3}(\.\d{3})+$")
 _UNIDADES: dict[str, int] = {
     "": 1, "kg": 1, "kgs": 1, "kilo": 1, "kilos": 1, "kilogramo": 1, "kilogramos": 1,
     "t": 1000, "tm": 1000, "tn": 1000, "ton": 1000, "tons": 1000, "tonelada": 1000, "toneladas": 1000,
@@ -101,13 +101,7 @@ def normalizar_peso(texto: str) -> str | None:
     if unidad not in _UNIDADES:
         return None
     try:
-        if "," in numero:
-            entero, _, decimal = numero.partition(",")
-            valor = Decimal(f"{entero.replace('.', '')}.{decimal}")
-        elif _MILES_PUNTO.match(numero):
-            valor = Decimal(numero.replace(".", ""))
-        else:
-            valor = Decimal(numero)
+        valor = Decimal(con_punto_decimal(numero))
     except InvalidOperation:
         return None
     kg = valor * _UNIDADES[unidad]

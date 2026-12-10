@@ -71,6 +71,7 @@ MENSAJES: dict[str, str] = {
     "reactivado": "Ficha reactivada.",
     "pin": "PIN cambiado.",
     "desvinculado": "Telegram desvinculado: el usuario deja de recibir avisos en ese chat.",
+    "sin_telegram": "Ese usuario no tenía Telegram vinculado: no se ha cambiado nada.",
 }
 
 

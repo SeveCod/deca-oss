@@ -109,6 +109,9 @@ def api_importar_foto(
     res = terceros.importar_desde_foto(conn, settings, usuario, datos, avisar_fallo=True)
     if res.tercero is not None:
         return _respuesta(res.tercero)
+    if not res.es_imagen:
+        return JSONResponse({"ok": False, "motivo": "El fichero no es una foto (JPEG o PNG): haz la foto con la"
+                                                    " cámara y vuelve a probar."}, status_code=422)
     if res.motivo_sin_deca is not None:
         return JSONResponse({"ok": False, "motivo": res.motivo_sin_deca, "telefono": settings.oficina_telefono},
                             status_code=422)

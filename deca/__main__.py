@@ -30,9 +30,26 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 
 
+def _puerto(valor: str) -> int:
+    """Tipo de ``--port``: argparse sale con 2 y un mensaje claro en vez del traceback de uvicorn."""
+    if not (valor.isascii() and valor.isdigit() and 1 <= int(valor) <= 65535):
+        raise argparse.ArgumentTypeError(f"«{valor}» no es un puerto: tiene que ser un número entre 1 y 65535")
+    return int(valor)
+
+
+def _avisar_deca_config() -> None:
+    """Solo al arrancar la app y en ``estado`` (no en cada cron): en Docker ``DECA_CONFIG`` viene fijada y el
+    fichero no existe hasta pasar ``configurar`` o si todo va por entorno."""
+    extra = os.environ.get("DECA_CONFIG", "").strip()
+    if extra and not Path(extra).is_file():
+        log.warning("DECA_CONFIG=%s no existe: se usan solo el entorno y .env (si aún no has configurado la app, "
+                    "ejecuta `python -m deca configurar`)", extra)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    _avisar_deca_config()
     uvicorn.run(
         "deca.web.app:app", host=args.host, port=args.port, reload=args.reload,
         proxy_headers=True, forwarded_allow_ips=Settings().forwarded_allow_ips,
@@ -80,11 +97,24 @@ def _cmd_tarea_diaria(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _bd_lista(settings: Settings) -> bool:
+    """Los crones no migran: con ``DATA_DIR`` mal puesto crearían una BD vacía y fallarían con «no such table»."""
+    if settings.db_path.exists():
+        with closing(db.connect(settings)) as conn:
+            if conn.execute("PRAGMA user_version").fetchone()[0] > 0:
+                return True
+    log.error("La BD %s no existe o no está migrada: revisa DATA_DIR o ejecuta `python -m deca migrate`",
+              settings.db_path)
+    return False
+
+
 def _cmd_telegram_cola(args: argparse.Namespace) -> int:
     """Cron de cada minuto: envía los avisos pendientes de la cola. Sin Telegram, no hace nada."""
     from deca.services import telegram
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         resultado = telegram.procesar_cola(conn, settings)
     if resultado["agotadas"]:
@@ -97,6 +127,8 @@ def _cmd_vigilar(args: argparse.Namespace) -> int:
     from deca.services import vigilancia
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         vigilancia.vigilar(conn, settings)
     return EXIT_OK
@@ -107,6 +139,8 @@ def _cmd_releer_tercero(args: argparse.Namespace) -> int:
     from deca.services import fichas, terceros
 
     settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
     with closing(db.connect(settings)) as conn:
         usuario = fichas.obtener_usuario_por_login(conn, args.usuario)
         if usuario is None or usuario.rol != "oficina":
@@ -160,6 +194,7 @@ def _cmd_backup_externo(args: argparse.Namespace) -> int:
 def _cmd_estado(args: argparse.Namespace) -> int:
     """Versión y estado de la configuración, sin secretos (lo que ``/healthz`` ya no publica)."""
     settings = Settings()
+    _avisar_deca_config()
     si_no = {True: "sí", False: "no"}
     sys.stdout.write(
         f"version: {_version()}\n"
@@ -246,7 +281,7 @@ def construir_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("serve", help="Arranca la web con uvicorn")
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8010)
+    s.add_argument("--port", type=_puerto, default=8010)
     s.add_argument("--reload", action="store_true", help="Recarga al cambiar el código (solo desarrollo)")
     s.set_defaults(func=_cmd_serve)
 

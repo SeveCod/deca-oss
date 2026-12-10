@@ -31,8 +31,32 @@ jobs:
         run: uv run pytest -q
       - name: requirements.txt al día con uv.lock
         run: |
-          uv export --no-dev --no-hashes --no-emit-project -o /tmp/requirements.txt
+          uv export --no-dev --no-emit-project -o /tmp/requirements.txt
           diff <(grep -v '^#' requirements.txt) <(grep -v '^#' /tmp/requirements.txt)
+
+  e2e:
+    name: e2e (Chromium)
+    runs-on: ubuntu-latest
+    env:
+      OPENROUTER_API_KEY: ""
+      TELEGRAM_BOT_TOKEN: ""
+      DECA_E2E: "1"
+      PLAYWRIGHT: "playwright==1.65.3"  # fijada: el Chromium que se instala es el de esta versión
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Dependencias y Chromium
+        run: |
+          uv sync --locked
+          uv run --with "$PLAYWRIGHT" playwright install --with-deps chromium
+      - name: Tests e2e
+        # Sin Playwright los tests se saltan (importorskip): aquí un salto es un fallo
+        run: |
+          uv run --with "$PLAYWRIGHT" pytest tests/e2e -q -o addopts= -rs | tee /tmp/e2e.txt
+          ! grep -qi "skipped" /tmp/e2e.txt
 
   docker:
     name: docker build

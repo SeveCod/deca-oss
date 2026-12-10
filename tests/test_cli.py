@@ -278,3 +278,53 @@ def test_crear_usuario_sin_pin_lo_pide_por_teclado(entorno: Path, monkeypatch: p
     c = _bd(entorno)
     assert verify_pin("4321", c.execute("SELECT pin_hash FROM usuarios WHERE usuario = 'eva'").fetchone()[0])
     c.close()
+
+
+@pytest.mark.parametrize("orden", [["vigilar"], ["telegram-cola"], ["releer-tercero", "--usuario", "ana", "--id", "1"]])
+def test_crones_sin_bd_fallan_sin_crearla(
+    entorno: Path, orden: list[str], caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Con DATA_DIR mal puesto creaban una BD vacía y daban errores engañosos («no such table»)."""
+    assert cli.main(orden) == 1
+    assert not (entorno / "deca.sqlite").exists()
+    assert "no existe o no está migrada" in caplog.text
+
+
+def test_crones_con_bd_sin_migrar_fallan(entorno: Path, caplog: pytest.LogCaptureFixture) -> None:
+    entorno.mkdir(parents=True)
+    sqlite3.connect(entorno / "deca.sqlite").close()
+    assert cli.main(["vigilar"]) == 1 and "no existe o no está migrada" in caplog.text
+
+
+@pytest.mark.parametrize("puerto", ["0", "99999", "-1"])
+def test_serve_con_puerto_fuera_de_rango_lo_dice(
+    puerto: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Antes uvicorn salía con su código 3 y un traceback de OverflowError (y con 0, en un puerto al azar)."""
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: pytest.fail("no debía arrancar"))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["serve", "--port", puerto])
+    assert e.value.code == 2 and "entre 1 y 65535" in capsys.readouterr().err
+
+
+def test_estado_avisa_si_deca_config_no_existe(
+    entorno: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Antes se ignoraba en silencio. Solo `serve` y `estado` lo dicen: en Docker DECA_CONFIG viene fijada y el
+    fichero no existe hasta pasar `configurar`; un aviso por cron y minuto sería ruido."""
+    monkeypatch.setenv("DECA_CONFIG", str(entorno / "no-existe.env"))
+    assert cli.main(["estado"]) == 0
+    assert "no-existe.env" in caplog.text and "no existe" in caplog.text
+    caplog.clear()
+    assert cli.main(["vigilar"]) == 1 and "no-existe.env" not in caplog.text
+
+
+def test_estado_no_avisa_si_deca_config_existe(
+    entorno: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    entorno.mkdir(parents=True, exist_ok=True)
+    (entorno / "deca.env").write_text("APP_NOMBRE=Prueba\n", encoding="utf-8")
+    monkeypatch.setenv("DECA_CONFIG", str(entorno / "deca.env"))
+    assert cli.main(["estado"]) == 0 and "DECA_CONFIG" not in caplog.text

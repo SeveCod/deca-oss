@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
 import sys
 from collections.abc import Callable, Mapping
 from contextlib import closing
@@ -23,17 +24,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
+from pydantic import ValidationError
 
 from deca import db
 from deca.config import PLACEHOLDER, Settings, es_origen, escribir_privado, url_http_valida
-from deca.models import normalizar_nif
+from deca.models import nif_espanol_valido, normalizar_nif
 
 log = logging.getLogger("deca.configurar")
 
 # Caracteres que no se pueden escribir sin ambigüedad en un fichero que leen a la vez python-dotenv, docker compose
 # (interpola «$») y systemd (EnvironmentFile): se rechazan en la entrada.
 _PROHIBIDOS = re.compile(r'["\\$`\x00-\x1f\x7f]')
-_LETRAS_DNI = "TRWAGMYFPDXBNJZSQVHLCKE"
 _RE_USUARIO_BOT = re.compile(r"^[A-Za-z0-9_]{5,32}$")
 
 
@@ -49,29 +50,10 @@ def validar_texto(nombre: str, valor: str) -> str:
 
 
 def validar_nif(valor: str) -> str:
-    """NIF (DNI), NIE o CIF con su carácter de control; devuelve la forma normalizada (``models.normalizar_nif``:
-    mayúsculas, sin espacios, guiones ni puntos)."""
+    """NIF (DNI), NIE o CIF con su carácter de control; devuelve la forma normalizada."""
     v = normalizar_nif(valor)
-    if re.fullmatch(r"\d{8}[A-Z]", v):
-        if v[8] == _LETRAS_DNI[int(v[:8]) % 23]:
-            return v
-    elif re.fullmatch(r"[XYZ]\d{7}[A-Z]", v):
-        if v[8] == _LETRAS_DNI[int(str("XYZ".index(v[0])) + v[1:8]) % 23]:
-            return v
-    elif re.fullmatch(r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", v):
-        digitos = [int(c) for c in v[1:8]]
-        pares = sum(digitos[1::2])
-        impares = sum(sum(divmod(d * 2, 10)) for d in digitos[0::2])
-        control = (10 - (pares + impares) % 10) % 10
-        letra = "JABCDEFGHI"[control]
-        if v[0] in "PQRSNW":
-            validos = {letra}
-        elif v[0] in "ABEH":
-            validos = {str(control)}
-        else:
-            validos = {letra, str(control)}
-        if v[8] in validos:
-            return v
+    if nif_espanol_valido(v):
+        return v
     raise ConfigError(f"NIF/CIF no válido: «{valor}» (revisa la letra o el dígito de control)")
 
 
@@ -177,8 +159,37 @@ def _pin(interactivo: bool, entorno: Mapping[str, str], preguntar_secreto: Calla
     return pin
 
 
-def _crear_oficina(args: argparse.Namespace, ruta: Path, interactivo: bool, entorno: Mapping[str, str],
-                   preguntar_secreto: Callable[[str], str]) -> Settings:
+def _hay_oficina(ruta: Path) -> bool:
+    """¿La BD de la configuración actual tiene ya un usuario de oficina? Sin BD, o sin migrar, no."""
+    from deca.services import fichas
+
+    try:
+        settings = Settings(_env_file=ruta)
+    except ValidationError:
+        return False
+    if not settings.db_path.exists():
+        return False
+    with closing(db.connect(settings)) as conn:
+        try:
+            return bool(fichas.listar_usuarios(conn, rol="oficina"))
+        except sqlite3.Error:
+            return False
+
+
+def _pin_valido(args: argparse.Namespace, interactivo: bool, entorno: Mapping[str, str],
+                preguntar_secreto: Callable[[str], str]) -> str:
+    """PIN y usuario de la oficina comprobados ANTES de escribir nada: si no, la configuración quedaba a medias."""
+    from deca.services import fichas
+
+    if not (args.usuario_oficina or "").strip():
+        raise ConfigError("Falta el nombre del usuario de oficina (--usuario-oficina)")
+    try:
+        return fichas.validar_pin(_pin(interactivo, entorno, preguntar_secreto))
+    except fichas.FichaError as e:
+        raise ConfigError(f"PIN de oficina no válido: {e}") from e
+
+
+def _crear_oficina(args: argparse.Namespace, ruta: Path, pin: str | None) -> Settings:
     from deca.services import fichas
 
     settings = Settings(_env_file=ruta)
@@ -188,7 +199,8 @@ def _crear_oficina(args: argparse.Namespace, ruta: Path, interactivo: bool, ento
         if fichas.listar_usuarios(conn, rol="oficina"):
             log.info("Ya hay un usuario de oficina: no se crea otro")
             return settings
-        pin = _pin(interactivo, entorno, preguntar_secreto)
+        if pin is None:  # al empezar había oficina y ya no (otro proceso tocó la BD a la vez)
+            raise ConfigError("No hay usuario de oficina; vuelve a ejecutar el asistente")
         try:
             u = fichas.crear_usuario(conn, nombre=args.nombre_oficina or "Oficina", usuario=args.usuario_oficina,
                                      pin=pin, rol="oficina")
@@ -267,6 +279,8 @@ def ejecutar(
             if len(secreto) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", secreto):
                 nuevos["TELEGRAM_WEBHOOK_SECRET"] = secrets.token_hex(32)  # 64 caracteres del juego de Telegram
 
+        pin = None if _hay_oficina(ruta) else _pin_valido(args, interactivo, entorno, preguntar_secreto)
+
         if nuevos:
             texto = ruta.read_text(encoding="utf-8") if ruta.exists() else ""
             escribir_privado(ruta, fusionar_env(texto, nuevos))
@@ -279,7 +293,7 @@ def ejecutar(
                 log.warning("La variable de entorno %s tiene otro valor y gana al fichero %s: quítala del "
                             "entorno (o del .env de docker compose) para que valga la del asistente", clave, ruta)
 
-        settings = _crear_oficina(args, ruta, interactivo, entorno, preguntar_secreto)
+        settings = _crear_oficina(args, ruta, pin)
     except ConfigError as e:
         log.error("%s", e)
         return 1

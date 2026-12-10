@@ -13,14 +13,24 @@ USUARIO="${DECA_USER:-deca}"
 BACKUPS="${DECA_BACKUP_DIR:-/opt/backups/deca}"
 PUERTO="${DECA_PORT:-8010}"
 VENV="$APP/.venv"
+CONFIG="${DECA_CONFIG:-$APP/data/deca.env}"  # la de deploy/deca.service y deploy/deca.cron
 
 if [[ $EUID -ne 0 ]]; then
     echo "deploy.sh debe ejecutarse como root" >&2
     exit 1
 fi
 
-# cd a la app: Settings lee .env del directorio de trabajo (sudo no carga EnvironmentFile)
-como_app() { sudo -u "$USUARIO" bash -c "cd '$APP' && $1"; }
+# La app corre como $USUARIO con la configuración del servicio (y el .env del directorio de trabajo, si queda)
+como_app() { sudo -u "$USUARIO" env DECA_CONFIG="$CONFIG" bash -c "cd '$APP' && $1"; }
+
+# git y pip, como el dueño del código: root en una instalación que sigue docs/INSTALL.md (el usuario de la app no
+# puede reescribir lo que este guion ejecuta como root); $USUARIO en las anteriores, hasta que se pasen a root.
+DUENO=$(ls -ld "$APP/.git" | awk '{print $3}')  # portátil: el stat de GNU y el de BSD difieren
+como_dueno() { sudo -u "$DUENO" "$@"; }
+if [[ "$DUENO" != root ]]; then
+    echo "[deploy] AVISO: el código es de $DUENO, que puede modificar este guion (se ejecuta como root)." >&2
+    echo "[deploy] Pásalo a root como dice docs/INSTALL.md («Actualizar desde una instalación anterior»)." >&2
+fi
 
 # Antes de tocar el código: si la copia falla, no ha cambiado nada. La ruta de la BD sale de la configuración
 # (DATA_DIR puede no ser $APP/data), absoluta: el guion puede lanzarse desde cualquier directorio
@@ -34,24 +44,27 @@ else
     echo "[deploy] no hay BD en $BD (instalación nueva): sin copia"
 fi
 
-PREVIO=$(sudo -u "$USUARIO" git -C "$APP" rev-parse HEAD)
+PREVIO=$(como_dueno git -C "$APP" rev-parse HEAD)
 echo "[deploy] git pull --ff-only"
-if ! sudo -u "$USUARIO" git -C "$APP" pull --ff-only --quiet; then
+if ! como_dueno git -C "$APP" pull --ff-only --quiet; then
     echo "git pull --ff-only falló (divergencia o cambios locales): resolver a mano, no se ha desplegado nada" >&2
     exit 1
 fi
 
 volver_atras() {
     echo "[deploy] FALLÓ tras actualizar el código (antes: ${PREVIO:0:12}). Para volver a la versión anterior:" >&2
-    echo "  sudo -u $USUARIO git -C $APP reset --hard $PREVIO" >&2
-    echo "  sudo -u $USUARIO $VENV/bin/pip install -q -r $APP/requirements.txt" >&2
+    echo "  sudo -u $DUENO git -C $APP reset --hard $PREVIO" >&2
+    echo "  sudo -u $DUENO $VENV/bin/pip install -q -r $APP/requirements.txt" >&2
     echo "  si ya migró, restaura la copia más reciente de $BACKUPS sobre $BD con el servicio parado" >&2
     echo "  systemctl restart deca" >&2
 }
 trap volver_atras ERR
 
 echo "[deploy] dependencias"
-sudo -u "$USUARIO" "$VENV/bin/pip" install -q -r "$APP/requirements.txt"
+como_dueno "$VENV/bin/pip" install -q -r "$APP/requirements.txt"
+# Precompilado por el dueño: si el código es de root, la app (sin permiso de escritura) no deja .pyc y cada cron
+# por minuto volvería a compilar al importar
+como_dueno "$VENV/bin/python" -m compileall -q "$APP/deca"
 
 echo "[deploy] migraciones"
 como_app "'$VENV/bin/python' -m deca migrate"
@@ -76,5 +89,6 @@ fi
 trap - ERR
 curl -fsS "http://127.0.0.1:$PUERTO/healthz"
 echo
-echo "[deploy] OK, desplegado $(sudo -u "$USUARIO" git -C "$APP" rev-parse --short HEAD)"
-echo "[deploy] si usas el bot de Telegram: cd $APP && sudo -u $USUARIO .venv/bin/python -m deca telegram-webhook"
+echo "[deploy] OK, desplegado $(como_dueno git -C "$APP" rev-parse --short HEAD)"
+echo "[deploy] si usas el bot de Telegram: cd $APP && sudo -u $USUARIO env DECA_CONFIG=$CONFIG .venv/bin/python -m deca" \
+     "telegram-webhook"

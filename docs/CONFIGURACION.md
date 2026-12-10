@@ -1,22 +1,24 @@
 # Configuración
 
-Toda la configuración sale de variables de entorno o de un fichero `.env` en el **directorio de trabajo**
-desde el que se lanza la app (por eso los comandos de mantenimiento se ejecutan con `cd /opt/deca` antes).
+Toda la configuración sale de variables de entorno, del fichero de `DECA_CONFIG` o de un fichero `.env` en el
+**directorio de trabajo** desde el que se lanza la app. Docker y la instalación con systemd usan `DECA_CONFIG`
+(`/data/deca.env` y `/opt/deca/data/deca.env`): los comandos de mantenimiento a mano llevan esa variable.
 La fuente de verdad es `deca/config.py` (`Settings`): cada campo se fija con la variable homónima en
 mayúsculas. Las variables de entorno ganan a las del `.env`.
 
 El asistente `python -m deca configurar` escribe los datos básicos (empresa, URL, claves) en el `.env` del
 directorio de trabajo o, si está definida, en el fichero de `DECA_CONFIG` (la imagen Docker la fija en
-`/data/deca.env`, dentro del volumen). Orden de prioridad: entorno del proceso > fichero de `DECA_CONFIG` >
-`.env` > valor por defecto. `python -m deca estado` enseña lo que la app ve, sin secretos.
+`/data/deca.env`, dentro del volumen; la unidad systemd de ejemplo, en `/opt/deca/data/deca.env`). Orden de prioridad: entorno del proceso > fichero de `DECA_CONFIG` >
+`.env` > valor por defecto. Si `DECA_CONFIG` apunta a un fichero que no existe, se avisa en el log al arrancar la
+app y en `estado`, y se sigue con el resto. `python -m deca estado` enseña lo que la app ve, sin secretos.
 
 Reglas generales:
 
 - Sin comillas. Cuidado con `$`: Docker Compose (`env_file`) sustituye por una variable un `$` seguido de letras
   o de `{`; el lector del `.env` de la app, solo `${…}` (`$HOME` llega tal cual). Un `$` al final de una regex llega intacto
   (comprobado con compose y con el `.env`). En compose, `$$` da un `$` literal.
-- En expresiones regulares usa `[0-9]` en vez de `\d`: con compose y con el `.env` de la app la barra llega
-  intacta (comprobado), pero no se ha verificado cómo la trata `EnvironmentFile` de systemd.
+- En expresiones regulares usa `[0-9]` en vez de `\d`: con compose y con el lector de la app la barra llega
+  intacta (comprobado). La unidad systemd de ejemplo ya no carga el fichero con `EnvironmentFile`: lo lee la app.
 - `PESO_MAX_CARGA_KG=` vacía equivale a no definirla. El resto de variables numéricas no pueden quedar vacías (impiden arrancar): coméntalas para usar su valor por defecto.
 - La app no arranca, y nombra la variable, si una URL (`BASE_URL`, `OPENROUTER_BASE_URL`, `TELEGRAM_API_BASE`) no
   empieza por `https://` o `http://` o no se puede analizar, si `BASE_URL` lleva ruta (es solo el origen), si `ZONA_HORARIA` no existe, o si `SESION_DIAS`, un
@@ -36,6 +38,7 @@ Reglas generales:
 | `DATA_DIR` | `data` | Carpeta de datos: `deca.sqlite`, `pdf/` (archivo), `public/` (PDF servidos), `fotos/`, `terceros/`… Con Docker, `docker-compose.yml` la fija en `/data`. |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP (o lista separada por comas) del proxy inverso cuyas cabeceras `X-Forwarded-*` acepta `python -m deca serve`. Cambia la IP del cliente que ven los logs y el freno del login (límite por usuario e IP; con la IP del proxy equivale al límite por usuario). Las URL se construyen siempre con `BASE_URL`. Con nginx en la misma máquina, `127.0.0.1`; con Docker, la puerta de enlace de la red del contenedor (la IP que aparece en los logs de acceso, p. ej. `172.18.0.1`). La unidad systemd de ejemplo **no** lo lee: arranca uvicorn con `--forwarded-allow-ips 127.0.0.1` fijo en `ExecStart`; si el proxy está en otra máquina, cámbialo ahí. |
 | `APP_NOMBRE` | `DeCA` | Nombre de la app en la interfaz web (títulos y cabecera). |
+| `CODIGO_FUENTE_URL` | `https://github.com/SeveCod/deca-oss` | Enlace «Código fuente» del pie de todas las páginas (AGPL-3.0 §13: quien usa la app por la red tiene que poder conseguir su código). Si has modificado la app, pon la URL de tu copia. |
 | `SESION_DIAS` | `7` | Duración de la cookie de sesión. |
 | `ZONA_HORARIA` | `Europe/Madrid` | Zona de presentación de fechas. En la BD todo se guarda en UTC. |
 

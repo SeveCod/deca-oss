@@ -27,7 +27,7 @@ uvx ruff@0.17.6 check .                        # lint (reglas en pyproject.toml;
 uv run python -m deca configurar               # asistente: empresa, URL, claves, usuario de oficina
 uv run python -m deca serve --reload           # http://127.0.0.1:8010
 uv run python -m deca estado                   # versión y configuración efectiva, sin secretos
-uv export --no-dev --no-hashes --no-emit-project -o requirements.txt   # tras cambiar dependencias
+uv export --no-dev --no-emit-project -o requirements.txt   # tras cambiar dependencias
 ```
 
 ## Reglas que no se negocian
@@ -54,7 +54,7 @@ uv export --no-dev --no-hashes --no-emit-project -o requirements.txt   # tras ca
   identificadores, en inglés. Prosa, comentarios e interfaz, en castellano. Commits, en inglés.
 - Type hints completos, `pathlib`, `logging` (`deca.<modulo>`), nunca `print` (salvo la salida de `estado` y las preguntas del asistente `configurar`, que van a la terminal).
 - Capas: cada una importa solo de las inferiores; `deca/extraccion/` es infraestructura sin dominio (solo
-  importa `config`) y la usa `deca/services/`.
+  importa `config` y `numeros`) y la usa `deca/services/`.
 - Esquema: columna nueva = entrada en `MIGRACIONES` (`deca/db.py`) **y** en `deca/schema.sql`, subiendo
   `VERSION_ESQUEMA`.
 - Ajuste nuevo = campo en `Settings` con valor por defecto seguro, documentado en `docs/CONFIGURACION.md` (lo

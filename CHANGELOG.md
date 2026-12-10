@@ -5,7 +5,41 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## Sin publicar
 
+### Añadido
+- Enlace «Código fuente» en el pie de todas las páginas (AGPL-3.0 §13), configurable con `CODIGO_FUENTE_URL`
+  (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
+
 ### Cambiado
+- La CI ejecuta también los tests e2e en Chromium (Playwright fijado); un test saltado cuenta como fallo.
+- Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
+  el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).
+- Cadena de suministro: la imagen base de Docker va fijada por digest y `requirements.txt` lleva los hashes de
+  cada paquete (`uv export --no-dev --no-emit-project`, ya sin `--no-hashes`): pip rechaza un paquete distinto
+  del probado. Dependabot actualiza los dos.
+- Instalación con systemd: el código y el entorno virtual pasan a ser de root, y la configuración a
+  `/opt/deca/data/deca.env` (`DECA_CONFIG` en la unidad y el cron, como en Docker). Antes el usuario `deca`
+  podía reescribir el código y `deploy/deploy.sh`, que se ejecuta como root. `deploy.sh` hace git y pip como el
+  dueño del código y sigue sirviendo en instalaciones anteriores (con un aviso); cómo pasar al esquema nuevo, en
+  docs/INSTALL.md («Actualizar desde una instalación anterior»).
+- El conductor de un DeCA tiene que ser un usuario con rol de conductor (la interfaz ya solo ofrecía esos; ahora
+  lo exige también el servicio, al crear, editar y modificar). Al modificar se comprueba además que el cargador y
+  el conductor existan.
+- El NIF de un cargador con forma de NIF español (DNI, NIE o CIF) se comprueba con su letra o dígito de control,
+  como el de la empresa; un NIF extranjero se sigue aceptando tal cual. Una ficha ya guardada con un NIF mal
+  escrito no cambia, pero al editarla hay que corregirlo.
+- Cotas contra errores de tecleo al emitir: una fecha de transporte a más de 31 días vista (un 2062 por 2026
+  dejaba la URL pública sin retirar nunca) o un peso de más de 1.000 t no generan el DeCA. Hacia el pasado no hay
+  cota.
+- Si `DECA_CONFIG` apunta a un fichero que no existe, la app lo avisa en el log al arrancar y en `estado`, en vez
+  de ignorarlo en silencio (los crones no lo repiten: en Docker es lo normal antes de `configurar`).
+- La app rechaza con 413 (y página propia) las peticiones de más de 25 MB, el mismo tope que la plantilla de
+  nginx, también si llegan por trozos sin `Content-Length`: con Docker se puede llegar a la app sin proxy.
+- `vigilar`, `telegram-cola` y `releer-tercero` ya no crean una BD vacía si `DATA_DIR` apunta mal: salen con
+  error y dicen que la BD no existe o no está migrada (antes fallaban con «no such table»).
+- Errores de la web con página propia, en castellano y con la CSP de la app: un fallo de disco o la BD ocupada
+  dan 503, un error inesperado 500, y un id no numérico en la ruta (404) o
+  un formulario incompleto (422) ya no devuelven el JSON de FastAPI en inglés. Bajo `/api/` los errores son
+  JSON (`ok`, `motivo`).
 - La unidad systemd de ejemplo (`deploy/deca.service`) arranca con `python -m deca serve`: una configuración
   mala deja una línea en el journal en vez del traceback de pydantic, y `FORWARDED_ALLOW_IPS` sale del `.env`
   como con Docker. Al actualizar, copia la unidad nueva y haz `systemctl daemon-reload`.
@@ -23,6 +57,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - `releer-tercero --id A B …` sigue con el resto si uno falla (purgado, inexistente, sin PDF) y sale con 1.
 
 ### Corregido
+- Los logs de error de la web tapan el secreto de `/telegram/webhook/…` y de `/c/…` en la ruta, como ya hacía el
+  access log.
+- `/hoy` del bot enseña al conductor lo mismo que su pantalla de la web: también un DeCA generado para mañana o
+  uno de otro día que sigue generado sin marcar en ruta (antes solo los «en ruta» de días anteriores).
+- `serve --port` fuera de 1–65535 sale con un mensaje claro en vez del traceback de uvicorn (y `--port 0` ya no
+  arranca en un puerto al azar).
+- `configurar` comprueba el PIN y el usuario de oficina antes de escribir el fichero: con un PIN no válido o
+  que no coincide sale sin escribir nada (antes guardaba la configuración y quedaba a medias).
+- Dos mensajes engañosos: importar un DeCA de tercero con un fichero que no es una foto ya no dice «no encuentro
+  un QR, acércate», sino que no es una foto; y desvincular el Telegram de un usuario que no lo tenía ya no dice
+  que lo ha desvinculado (ni deja una entrada en la auditoría).
 - `deploy.sh` hacía la copia previa de la BD solo si se lanzaba desde `/opt/deca`: con el `DATA_DIR` por defecto
   (relativo) desde otro directorio desplegaba sin copia.
 - Un QR o una URL de DeCA ajeno malformados (IPv6 rota, puerto no numérico, caracteres de control, nombre IDNA inválido, redirección rota) daban un error 500 al

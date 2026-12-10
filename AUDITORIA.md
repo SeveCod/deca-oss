@@ -315,4 +315,50 @@ Recuentos sacados de las tablas de este fichero (filas con commit).
 | R9: la unidad systemd arranca por `python -m deca serve` | 3bdf0d1 | `test_la_unidad_systemd_arranca_por_la_cli` | rojo antes; probado: `BASE_URL=nope … serve` da una línea |
 
 No aplicado: reescribir la historia pública exige `git push --force` (prohibido sin excepción en la configuración
-del usuario); queda como acción manual. Las propuestas siguen sin decidir.
+del usuario); queda como acción manual. Las propuestas se aplicaron después (sección siguiente).
+
+## Propuestas aplicadas («dale a todo», 2026-12-10)
+
+Una por commit, cada una con un test que falla sin el cambio (comprobado revirtiéndolo), salvo las de solo
+documentación o CI.
+
+| Id | Qué | Valor elegido |
+| --- | --- | --- |
+| R13/B8 | Páginas de error propias (404/413/422/500/503) con CSP; JSON bajo `/api/`; mensajes honestos al importar algo que no es una foto y al desvincular sin Telegram | el 503 no promete que no se guardó nada |
+| R8 | `vigilar`, `telegram-cola` y `releer-tercero` no crean una BD vacía | error si no existe o `user_version` = 0 |
+| R14 | Tope de cuerpo en la app, también por trozos | 25 MB (el de nginx) |
+| R15 | `configurar` comprueba PIN y usuario antes de escribir | — |
+| R16 | Aviso si `DECA_CONFIG` no existe | solo en `serve` y `estado` (en Docker es lo normal antes de configurar) |
+| R17 | `serve --port` fuera de 1–65535 | error de argparse |
+| ROB5/B3 | Cotas al emitir | rechazar: fecha a más de 31 días vista, peso > 1.000 t; sin cota hacia el pasado |
+| B5b | Dígito de control del NIF del cargador | solo si tiene forma de NIF español; los extranjeros pasan. Fichas ya guardadas: sin validar contra datos reales |
+| B6 | El conductor tiene que tener rol de conductor | también al modificar |
+| H5 | Enlace «Código fuente» (AGPL §13) en todas las páginas | `CODIGO_FUENTE_URL`, por defecto el repo original |
+| H7 | Código y venv de root; configuración en `data/deca.env` | simulacro de `deploy.sh` en contenedor, layouts nuevo y anterior + migración; systemd real no verificado |
+| S7 | Imagen por digest, requirements con hashes | digest del índice multiplataforma (`imagetools inspect`) |
+| DUP3 | `/hoy` del bot y `/conductor` con la misma regla | la de la web: emitidos de hoy + abiertos de cualquier otro día |
+| DUP6 | Número a la española en `deca/numeros.py` | la regla de capas de `extraccion` pasa a «`config` y `numeros`» |
+| CI | Job e2e en Chromium | Playwright 1.65.3; un salto es un fallo |
+
+Revisión antes del PR (advisor) y arreglos:
+- DUP6 había cambiado la lectura de fotos: «24,500.00 kg» (a la inglesa) pasaba de vacío a 24,5 kg. La función común
+  es ahora estricta y lo deja en blanco, en el formulario también (test con mutación).
+- Los logs de error nuevos escribían la ruta con el secreto de `/c/` y `/telegram/webhook/`: ahora la tapan
+  (test con mutación).
+- Los merges #13 y #14 hechos con `gh` llevan el email personal como autor (6 merges con él, no 4).
+
+Medido al cerrar: 1019 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada; simulacro de
+`deploy.sh` (layouts nuevo y anterior + migración) y `docker compose up` sin configurar (app healthy, `tareas`
+hace tarea diaria y copia, un solo aviso de `DECA_CONFIG`). No verificado: systemd real, el 413 contra un uvicorn
+de verdad, B5b contra fichas reales.
+
+### Criterios tras las propuestas
+
+| Criterio | Estado | Evidencia |
+| --- | --- | --- |
+| 1. Cumple lo prometido | ✅ | B4 cerrado (el PDF no se genera con texto que no puede escribir); las promesas sin test de la iteración 1 cubiertas; la lista del conductor es la misma en web y bot (DUP3). |
+| 2. Robusto | ✅ | R8, R9, R13/B8, R14–R17 y cotas (ROB5/B3) aplicados con test; secretos fuera de los logs de error. |
+| 3. Sin duplicación | ✅ | DUP6 y R2-DUP3 resueltos (`deca/numeros.py`, `decas.del_conductor`). |
+| 4. Sin herencias innecesarias | ✅ | Sin cambios. |
+| 5. Sencillo | ✅ | Sin abstracciones nuevas de un solo uso; `numeros.py` lo usan dos capas. |
+| 6. Publicable | ❌ | Falta lo que es del propietario: reescribir la historia (rutas, hostname, `.claude/` y el email en 6 merges) y activar el email privado en GitHub antes de fusionar más PR. |

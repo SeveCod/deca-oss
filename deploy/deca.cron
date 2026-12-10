@@ -5,6 +5,8 @@
 # todas las implementaciones de cron lo respetan. El fichero tiene que terminar en salto de línea.
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# La misma configuración que el servicio (deploy/deca.service)
+DECA_CONFIG=/opt/deca/data/deca.env
 
 # Entrega automática (DIAS_ENTREGA_AUTOMATICA tras la creación; retira la URL pública) y purga de los
 # DeCA finalizados hace más de MESES_RETENCION meses

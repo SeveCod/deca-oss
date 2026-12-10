@@ -391,15 +391,13 @@ def procesar_cola_en_segundo_plano(settings: Settings) -> None:
 
 
 def decas_de_hoy(conn: sqlite3.Connection, settings: Settings, usuario: Usuario | None) -> list[Deca]:
-    """Conductor: sus DeCA de hoy y los que siguen en ruta de días anteriores; oficina (o el grupo de
-    oficina, ``None``): todos los de hoy. Solo documentos emitidos (ni borradores ni sustituidos)."""
+    """Conductor: ``decas.del_conductor`` (lo mismo que su pantalla); oficina (o el grupo de oficina, ``None``):
+    todos los de hoy. Solo documentos emitidos (ni borradores ni sustituidos)."""
     hoy = hoy_en(settings.zona_horaria)
-    conductor_id = usuario.id if usuario is not None and usuario.rol == "conductor" else None
-    lista = decas.buscar(conn, desde=hoy, hasta=hoy, conductor_id=conductor_id)
     if usuario is not None and usuario.rol == "conductor":
-        lista += decas.buscar(conn, hasta=hoy - timedelta(days=1), estado="en_ruta", conductor_id=usuario.id)
+        return decas.del_conductor(conn, usuario.id, hoy)  # la misma lista que su pantalla de la web
     # Cronológico: el más reciente al final del mensaje (pedido por oficina, 2026-11-23).
-    return sorted((d for d in lista if d.estado not in ("borrador", "sustituido")),
+    return sorted((d for d in decas.buscar(conn, desde=hoy, hasta=hoy) if d.estado not in ("borrador", "sustituido")),
                   key=lambda d: (d.fecha_transporte, d.id))
 
 
