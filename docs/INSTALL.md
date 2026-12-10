@@ -246,7 +246,7 @@ chown root:root /opt/deca
 # todo lo de /opt/deca menos data/ y logs/ pasa a root (nunca chown -R de /opt/deca entero)
 find /opt/deca -mindepth 1 -maxdepth 1 ! -name data ! -name logs -exec chown -R root:root {} +
 cp /opt/deca/deploy/deca.service /etc/systemd/system/deca.service
-cp /opt/deca/deploy/deca.cron /etc/cron.d/deca
+cp /opt/deca/deploy/deca.cron /etc/cron.d/deca   # o, si lo tenías retocado, añádele la línea DECA_CONFIG=…
 systemctl daemon-reload && sudo bash /opt/deca/deploy/deploy.sh
 ```
 
