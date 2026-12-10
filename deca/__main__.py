@@ -37,9 +37,19 @@ def _puerto(valor: str) -> int:
     return int(valor)
 
 
+def _avisar_deca_config() -> None:
+    """Solo al arrancar la app y en ``estado`` (no en cada cron): en Docker ``DECA_CONFIG`` viene fijada y el
+    fichero no existe hasta pasar ``configurar`` o si todo va por entorno."""
+    extra = os.environ.get("DECA_CONFIG", "").strip()
+    if extra and not Path(extra).is_file():
+        log.warning("DECA_CONFIG=%s no existe: se usan solo el entorno y .env (si aún no has configurado la app, "
+                    "ejecuta `python -m deca configurar`)", extra)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    _avisar_deca_config()
     uvicorn.run(
         "deca.web.app:app", host=args.host, port=args.port, reload=args.reload,
         proxy_headers=True, forwarded_allow_ips=Settings().forwarded_allow_ips,
@@ -184,6 +194,7 @@ def _cmd_backup_externo(args: argparse.Namespace) -> int:
 def _cmd_estado(args: argparse.Namespace) -> int:
     """Versión y estado de la configuración, sin secretos (lo que ``/healthz`` ya no publica)."""
     settings = Settings()
+    _avisar_deca_config()
     si_no = {True: "sí", False: "no"}
     sys.stdout.write(
         f"version: {_version()}\n"

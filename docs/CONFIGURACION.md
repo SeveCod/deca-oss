@@ -8,8 +8,8 @@ mayúsculas. Las variables de entorno ganan a las del `.env`.
 El asistente `python -m deca configurar` escribe los datos básicos (empresa, URL, claves) en el `.env` del
 directorio de trabajo o, si está definida, en el fichero de `DECA_CONFIG` (la imagen Docker la fija en
 `/data/deca.env`, dentro del volumen). Orden de prioridad: entorno del proceso > fichero de `DECA_CONFIG` >
-`.env` > valor por defecto. Si `DECA_CONFIG` apunta a un fichero que no existe, se avisa en el log (una vez por
-proceso) y se sigue con el resto. `python -m deca estado` enseña lo que la app ve, sin secretos.
+`.env` > valor por defecto. Si `DECA_CONFIG` apunta a un fichero que no existe, se avisa en el log al arrancar la
+app y en `estado`, y se sigue con el resto. `python -m deca estado` enseña lo que la app ve, sin secretos.
 
 Reglas generales:
 

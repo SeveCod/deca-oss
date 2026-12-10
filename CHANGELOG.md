@@ -19,7 +19,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Cotas contra errores de tecleo al emitir: una fecha de transporte a más de 31 días vista (un 2062 por 2026
   dejaba la URL pública sin retirar nunca) o un peso de más de 1.000 t no generan el DeCA. Hacia el pasado no hay
   cota.
-- Si `DECA_CONFIG` apunta a un fichero que no existe, la app lo avisa en el log en vez de ignorarlo en silencio.
+- Si `DECA_CONFIG` apunta a un fichero que no existe, la app lo avisa en el log al arrancar y en `estado`, en vez
+  de ignorarlo en silencio (los crones no lo repiten: en Docker es lo normal antes de `configurar`).
 - La app rechaza con 413 (y página propia) las peticiones de más de 25 MB, el mismo tope que la plantilla de
   nginx, también si llegan por trozos sin `Content-Length`: con Docker se puede llegar a la app sin proxy.
 - `vigilar`, `telegram-cola` y `releer-tercero` ya no crean una BD vacía si `DATA_DIR` apunta mal: salen con
