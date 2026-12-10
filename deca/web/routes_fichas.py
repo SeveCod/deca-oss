@@ -17,7 +17,7 @@ from fastapi.responses import Response
 from starlette.datastructures import FormData
 
 from deca.models import Cargador, Usuario
-from deca.services import fichas
+from deca.services import auditoria, fichas
 from deca.web.deps import (
     get_conn,
     id_o_none,
@@ -48,6 +48,12 @@ def _form(
     )
 
 
+def _auditar(
+    conn: sqlite3.Connection, usuario: Usuario, accion: str, tabla: str, ficha_id: int, antes: dict[str, Any] | None
+) -> None:
+    auditoria.registrar_ficha(conn, accion=accion, usuario=usuario, tabla=tabla, ficha_id=ficha_id, antes=antes)
+
+
 def _rutas_baja(
     tipo: str, parametro: str, baja: Callable[[sqlite3.Connection, int], object],
     reactivar: Callable[[sqlite3.Connection, int], object], *, no_a_si_mismo: bool = False,
@@ -63,7 +69,9 @@ def _rutas_baja(
     ) -> Response:
         if no_a_si_mismo and ficha_id == usuario.id:
             return redir(f"/{tipo}", "transicion")
+        antes = auditoria.instantanea_ficha(conn, tipo, ficha_id)
         baja(conn, ficha_id)
+        _auditar(conn, usuario, f"baja_{tipo}", tipo, ficha_id, antes)
         return redir(f"/{tipo}", "baja")
 
     @router.post(f"/{tipo}/{{{parametro}}}/reactivar", name=f"{tipo}_reactivar")
@@ -71,7 +79,9 @@ def _rutas_baja(
         ficha_id: int = Path(alias=parametro), usuario: Usuario = Depends(requiere_oficina),
         conn: sqlite3.Connection = Depends(get_conn),
     ) -> Response:
+        antes = auditoria.instantanea_ficha(conn, tipo, ficha_id)
         reactivar(conn, ficha_id)
+        _auditar(conn, usuario, f"reactivar_{tipo}", tipo, ficha_id, antes)
         return redir(f"/{tipo}", "reactivado")
 
 
@@ -108,10 +118,11 @@ def cargador_nuevo(
 ) -> Response:
     v = {k: texto(datos, k) for k in ("razon_social", "nif", "domicilio", "email")}
     try:
-        fichas.crear_cargador(conn, **v)
+        nuevo = fichas.crear_cargador(conn, **v)
     except fichas.FichaError as e:
         return _form(request, usuario, titulo="Nuevo cargador", accion="/cargadores/nuevo",
                      volver="/cargadores", campos=_campos_cargador(v), error=str(e))
+    _auditar(conn, usuario, "crear_cargadores", "cargadores", nuevo.id, None)
     return redir("/cargadores", "creado")
 
 
@@ -137,7 +148,9 @@ def cargador_enlace(
     cargador_id: int, usuario: Usuario = Depends(requiere_oficina), conn: sqlite3.Connection = Depends(get_conn)
 ) -> Response:
     """Crea o renueva el enlace privado del cargador a sus DeCA (art. 8); el anterior deja de valer."""
+    antes = auditoria.instantanea_ficha(conn, "cargadores", cargador_id)
     fichas.renovar_enlace_cargador(conn, cargador_id)
+    _auditar(conn, usuario, "renovar_enlace_cargadores", "cargadores", cargador_id, antes)
     log.info("Enlace del cargador %s renovado por %s", cargador_id, usuario.usuario)
     return redir(f"/cargadores/{cargador_id}/editar", "actualizado")
 
@@ -146,7 +159,9 @@ def cargador_enlace(
 def cargador_enlace_revocar(
     cargador_id: int, usuario: Usuario = Depends(requiere_oficina), conn: sqlite3.Connection = Depends(get_conn)
 ) -> Response:
+    antes = auditoria.instantanea_ficha(conn, "cargadores", cargador_id)
     fichas.revocar_enlace_cargador(conn, cargador_id)
+    _auditar(conn, usuario, "revocar_enlace_cargadores", "cargadores", cargador_id, antes)
     log.info("Enlace del cargador %s revocado por %s", cargador_id, usuario.usuario)
     return redir(f"/cargadores/{cargador_id}/editar", "actualizado")
 
@@ -157,12 +172,14 @@ def cargador_editar(
     conn: sqlite3.Connection = Depends(get_conn), datos: FormData = Depends(leer_form),
 ) -> Response:
     fichas.obtener_cargador(conn, cargador_id)
+    antes = auditoria.instantanea_ficha(conn, "cargadores", cargador_id)
     v = {k: texto(datos, k) for k in ("razon_social", "nif", "domicilio", "email")}
     try:
         fichas.actualizar_cargador(conn, cargador_id, **v)
     except fichas.FichaError as e:
         return _form(request, usuario, titulo="Editar cargador", accion=f"/cargadores/{cargador_id}/editar",
                      volver="/cargadores", campos=_campos_cargador(v), error=str(e))
+    _auditar(conn, usuario, "editar_cargadores", "cargadores", cargador_id, antes)
     return redir("/cargadores", "actualizado")
 
 
@@ -234,7 +251,7 @@ def vehiculo_nuevo(
 ) -> Response:
     v = {k: texto(datos, k) for k in _CAMPOS_VEHICULO}
     try:
-        fichas.crear_vehiculo(
+        nuevo = fichas.crear_vehiculo(
             conn, matricula=v["matricula"], tipo=v["tipo"],  # type: ignore[arg-type]  # se valida en el servicio
             autorizacion_especial=v["autorizacion_especial"],
             cargador_defecto_id=id_o_none(v["cargador_defecto_id"]), destino_defecto=v["destino_defecto"],
@@ -243,6 +260,7 @@ def vehiculo_nuevo(
     except fichas.FichaError as e:
         return _form(request, usuario, titulo="Nuevo vehículo", accion="/vehiculos/nuevo",
                      volver="/vehiculos", campos=_campos_vehiculo(conn, v), error=str(e))
+    _auditar(conn, usuario, "crear_vehiculos", "vehiculos", nuevo.id, None)
     return redir("/vehiculos", "creado")
 
 
@@ -263,6 +281,7 @@ def vehiculo_editar(
     conn: sqlite3.Connection = Depends(get_conn), datos: FormData = Depends(leer_form),
 ) -> Response:
     fichas.obtener_vehiculo(conn, vehiculo_id)
+    antes = auditoria.instantanea_ficha(conn, "vehiculos", vehiculo_id)
     v = {k: texto(datos, k) for k in _CAMPOS_VEHICULO}
     cargador = id_o_none(v["cargador_defecto_id"])
     try:
@@ -275,6 +294,7 @@ def vehiculo_editar(
     except fichas.FichaError as e:
         return _form(request, usuario, titulo="Editar vehículo", accion=f"/vehiculos/{vehiculo_id}/editar",
                      volver="/vehiculos", campos=_campos_vehiculo(conn, v), error=str(e))
+    _auditar(conn, usuario, "editar_vehiculos", "vehiculos", vehiculo_id, antes)
     return redir("/vehiculos", "actualizado")
 
 
@@ -349,13 +369,14 @@ def usuario_nuevo(
 ) -> Response:
     v = {k: texto(datos, k) for k in ("nombre", "usuario", "rol", "vehiculo_habitual_id", "pin")}
     try:
-        fichas.crear_usuario(
+        nuevo = fichas.crear_usuario(
             conn, nombre=v["nombre"], usuario=v["usuario"], pin=v["pin"], rol=v["rol"],  # type: ignore[arg-type]
             vehiculo_habitual_id=id_o_none(v["vehiculo_habitual_id"]),
         )
     except fichas.FichaError as e:
         return _form(request, usuario, titulo="Nuevo usuario", accion="/usuarios/nuevo",
                      volver="/usuarios", campos=_campos_usuario(conn, v, alta=True), error=str(e))
+    _auditar(conn, usuario, "crear_usuarios", "usuarios", nuevo.id, None)
     return redir("/usuarios", "creado")
 
 
@@ -374,6 +395,7 @@ def usuario_editar(
     conn: sqlite3.Connection = Depends(get_conn), datos: FormData = Depends(leer_form),
 ) -> Response:
     fichas.obtener_usuario(conn, usuario_id)
+    antes = auditoria.instantanea_ficha(conn, "usuarios", usuario_id)
     v = {k: texto(datos, k) for k in ("nombre", "usuario", "rol", "vehiculo_habitual_id")}
     vehiculo = id_o_none(v["vehiculo_habitual_id"])
     try:
@@ -385,6 +407,7 @@ def usuario_editar(
         )
     except fichas.FichaError as e:
         return _form_usuario(request, usuario, conn, usuario_id, titulo="Editar usuario", v=v, error=str(e))
+    _auditar(conn, usuario, "editar_usuarios", "usuarios", usuario_id, antes)
     return redir("/usuarios", "actualizado")
 
 
@@ -399,6 +422,7 @@ def usuario_pin(
     except fichas.FichaError as e:
         return _form_usuario(request, usuario, conn, usuario_id, titulo=f"Editar usuario {u.usuario}",
                              v=u.model_dump(), error=str(e))
+    _auditar(conn, usuario, "cambiar_pin_usuarios", "usuarios", usuario_id, None)  # nunca el PIN ni su hash
     log.info("PIN de %s cambiado por %s", u.usuario, usuario.usuario)
     return redir("/usuarios", "pin")
 
@@ -407,7 +431,9 @@ def usuario_pin(
 def usuario_telegram_desvincular(
     usuario_id: int, usuario: Usuario = Depends(requiere_oficina), conn: sqlite3.Connection = Depends(get_conn)
 ) -> Response:
+    antes = auditoria.instantanea_ficha(conn, "usuarios", usuario_id)
     u = fichas.desvincular_telegram(conn, usuario_id)
+    _auditar(conn, usuario, "desvincular_telegram_usuarios", "usuarios", usuario_id, antes)
     log.info("Telegram de %s desvinculado por %s", u.usuario, usuario.usuario)
     return redir(f"/usuarios/{usuario_id}/editar", "desvinculado")
 

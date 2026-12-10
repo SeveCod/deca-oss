@@ -70,6 +70,29 @@ def leer_sesion(token: str | None, settings: Settings) -> dict[str, Any] | None:
     return datos
 
 
+# Dispositivo conocido: cookie firmada que se deja al entrar bien y que dice «desde este navegador ya entró este
+# usuario». Con ella, el freno por usuario (pensado para quien rota de IP) no se aplica: un tercero no puede
+# dejar a alguien sin entrar desde su propio móvil. Sigue valiendo el freno por usuario + IP.
+_SAL_DISPOSITIVO = "deca-dispositivo"
+DIAS_DISPOSITIVO = 365
+
+
+def crear_dispositivo(usuario: Usuario, settings: Settings) -> str:
+    return URLSafeTimedSerializer(settings.secret_key, salt=_SAL_DISPOSITIVO).dumps({"u": usuario.usuario.lower()})
+
+
+def usuario_del_dispositivo(token: str | None, settings: Settings) -> str | None:
+    """Login (en minúsculas) que entró desde este navegador, o None si no hay cookie válida."""
+    if not token:
+        return None
+    try:
+        datos = URLSafeTimedSerializer(settings.secret_key, salt=_SAL_DISPOSITIVO).loads(
+            token, max_age=DIAS_DISPOSITIVO * 86400)
+    except BadData:
+        return None
+    return datos.get("u") if isinstance(datos, dict) and isinstance(datos.get("u"), str) else None
+
+
 def autenticar(conn: sqlite3.Connection, usuario: str, pin: str) -> Usuario | None:
     """Usuario activo cuyo PIN coincide, o None (sin distinguir usuario inexistente de PIN malo)."""
     row = conn.execute(
