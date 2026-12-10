@@ -19,6 +19,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from deca import db
 from deca.config import Settings
@@ -41,6 +43,44 @@ STATIC_DIR = Path(__file__).with_name("static")
 
 # Rutas con un secreto dentro: el webhook de Telegram y el enlace privado del cargador (/c/<token>)
 _RUTA_SECRETA = re.compile(r"(/telegram/webhook/|/c/)[^\s?\"/]+")
+
+
+# El mismo tope que ``client_max_body_size 25m`` de la plantilla de nginx: con Docker se llega a uvicorn sin proxy
+MAX_CUERPO = 25 * 1024 * 1024
+
+
+class CuerpoDemasiadoGrande(HTTPException):
+    """HTTPException para que FastAPI no la convierta en un 400 al leer el formulario."""
+
+    def __init__(self) -> None:
+        super().__init__(413)
+
+
+class LimiteCuerpo:
+    """Corta en cuanto el cuerpo pasa de ``MAX_CUERPO`` (por ``Content-Length`` o contando los trozos)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declarado = dict(scope["headers"]).get(b"content-length", b"")
+        total = int(declarado) if declarado.isdigit() else 0
+
+        async def recibir() -> Message:
+            nonlocal total
+            if total > MAX_CUERPO:
+                raise CuerpoDemasiadoGrande
+            mensaje = await receive()
+            if mensaje["type"] == "http.request" and not declarado.isdigit():
+                total += len(mensaje.get("body", b""))
+                if total > MAX_CUERPO:
+                    raise CuerpoDemasiadoGrande
+            return mensaje
+
+        await self.app(scope, recibir, send)
 
 
 class FiltroRutasSecretas(logging.Filter):
@@ -105,6 +145,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.state.templates = deps.crear_templates(settings.app_nombre, settings.zona_horaria)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.add_middleware(LimiteCuerpo)
 
     @app.middleware("http")
     async def _cabeceras_y_origen(request: Request, call_next: Any) -> Response:
@@ -138,6 +179,11 @@ def create_app(settings: Settings) -> FastAPI:
     async def _dominio(request: Request, exc: decas.DecaError) -> Response:
         log.warning("Error de dominio no capturado en %s: %s", request.url.path, exc)
         return _error(request, 409, "No se pudo completar", str(exc))
+
+    @app.exception_handler(CuerpoDemasiadoGrande)
+    async def _demasiado_grande(request: Request, exc: CuerpoDemasiadoGrande) -> Response:
+        return _error(request, 413, "Demasiado grande",
+                      f"Lo enviado pasa de {MAX_CUERPO // (1024 * 1024)} MB. Si son fotos, envía menos de una vez.")
 
     @app.exception_handler(RequestValidationError)
     async def _peticion_mal_formada(request: Request, exc: RequestValidationError) -> Response:

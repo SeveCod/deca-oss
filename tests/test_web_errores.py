@@ -69,3 +69,25 @@ def test_desvincular_sin_telegram_no_dice_que_desvinculo(
 ) -> None:
     r = oficina.post(f"/usuarios/{usuario_conductor.id}/telegram/desvincular")
     assert r.status_code == 303 and r.headers["location"].endswith("sin_telegram")
+
+
+def test_subida_que_pasa_del_tope_da_413_sin_leerla_entera(oficina: TestClient) -> None:
+    """El tope de nginx (25 MB) también en la app: con Docker se puede llegar a uvicorn sin nginx."""
+    from deca.web.app import MAX_CUERPO
+
+    grande = b"\xff" * (MAX_CUERPO + 1)
+    r = oficina.post("/decas/nuevo/foto", files={"fotos": ("a.jpg", grande, "image/jpeg")})
+    assert r.status_code == 413 and "text/html" in r.headers["content-type"] and "25 MB" in r.text
+
+
+def test_subida_por_trozos_sin_content_length_tambien_se_corta(oficina: TestClient) -> None:
+    from deca.web.app import MAX_CUERPO
+
+    def trozos() -> Iterator[bytes]:
+        yield b"--zzz\r\nContent-Disposition: form-data; name=\"foto\"; filename=\"a.jpg\"\r\n\r\n"
+        for _ in range(MAX_CUERPO // (1 << 20) + 2):
+            yield b"x" * (1 << 20)
+
+    r = oficina.post("/api/terceros/importar-foto", content=trozos(),
+                     headers={"Content-Type": "multipart/form-data; boundary=zzz"})
+    assert r.status_code == 413
