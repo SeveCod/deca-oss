@@ -308,7 +308,7 @@ def reactivar_vehiculo(conn: sqlite3.Connection, vehiculo_id: int) -> Vehiculo:
 # ---------------------------------------------------------------- usuarios
 
 
-def _validar_pin(pin: str) -> str:
+def validar_pin(pin: str) -> str:
     pin = (pin or "").strip()
     if not (pin.isascii() and pin.isdigit() and 4 <= len(pin) <= 12):  # «²» también es isdigit
         raise FichaError("El PIN debe tener entre 4 y 12 cifras")
@@ -332,7 +332,7 @@ def crear_usuario(
         conn,
         "INSERT INTO usuarios (nombre, usuario, pin_hash, rol, vehiculo_habitual_id, creado_en,"
         " telegram_codigo) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (_requerido("Nombre", nombre), login, hash_pin(_validar_pin(pin)), rol,
+        (_requerido("Nombre", nombre), login, hash_pin(validar_pin(pin)), rol,
          _vehiculo_existente(conn, vehiculo_habitual_id), ahora_iso(), nuevo_codigo_telegram(conn)),
         f"Ya existe el usuario {login}",
     )
@@ -368,7 +368,7 @@ def actualizar_usuario(
 
 def cambiar_pin(conn: sqlite3.Connection, usuario_id: int, pin: str) -> Usuario:
     with transaccion(conn):
-        _actualizar(conn, "usuarios", usuario_id, {"pin_hash": hash_pin(_validar_pin(pin))}, "")
+        _actualizar(conn, "usuarios", usuario_id, {"pin_hash": hash_pin(validar_pin(pin))}, "")
         revocar_sesiones(conn, usuario_id)
     return obtener_usuario(conn, usuario_id)
 
