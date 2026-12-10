@@ -296,3 +296,26 @@ def test_base_url_con_ruta_no_se_escribe(entorno: Path) -> None:
     otro[otro.index("--base-url") + 1] = "https://deca.example.com/app"
     assert cli.main(["configurar", *otro]) == 1
     assert not _env(entorno).exists() or "/app" not in _env(entorno).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("pin", ["12", "abcd", "1234567890123"])
+def test_pin_no_valido_no_escribe_nada(entorno: Path, monkeypatch: pytest.MonkeyPatch, pin: str) -> None:
+    """Antes guardaba la configuración y luego fallaba al crear la oficina: quedaba a medias."""
+    monkeypatch.setenv("DECA_PIN_OFICINA", pin)
+    assert cli.main(["configurar", *BASICOS]) == 1
+    assert not _env(entorno).exists()
+
+
+def test_pin_no_coincide_no_escribe_nada(entorno: Path) -> None:
+    args = cli.construir_parser().parse_args(["configurar", *BASICOS])
+    secretos = iter(["", "", "135790", "999999", "135790", "888888", "135790", "777777"])
+    assert configurar.ejecutar(args, preguntar=lambda _t: "", preguntar_secreto=lambda _t: next(secretos),
+                               interactivo=True, entorno={}) == 1
+    assert not _env(entorno).exists()
+
+
+def test_con_oficina_ya_creada_no_pide_pin(entorno: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert cli.main(["configurar", *BASICOS]) == 0
+    monkeypatch.delenv("DECA_PIN_OFICINA")
+    assert cli.main(["configurar", *BASICOS[:-1], "Otra", "--forzar"]) == 0
+    assert Settings(_env_file=_env(entorno)).app_nombre == "Otra"
