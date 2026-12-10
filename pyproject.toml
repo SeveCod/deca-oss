@@ -1,6 +1,6 @@
 [project]
 name = "deca"
-version = "1.0.0"
+version = "1.1.0"
 description = "Emisión del DeCA (documento electrónico de control administrativo del transporte de mercancías por carretera) para empresas de transporte españolas"
 readme = "README.md"
 license = "AGPL-3.0-only"
