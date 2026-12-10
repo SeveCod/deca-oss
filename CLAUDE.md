@@ -54,7 +54,7 @@ uv export --no-dev --no-emit-project -o requirements.txt   # tras cambiar depend
   identificadores, en inglés. Prosa, comentarios e interfaz, en castellano. Commits, en inglés.
 - Type hints completos, `pathlib`, `logging` (`deca.<modulo>`), nunca `print` (salvo la salida de `estado` y las preguntas del asistente `configurar`, que van a la terminal).
 - Capas: cada una importa solo de las inferiores; `deca/extraccion/` es infraestructura sin dominio (solo
-  importa `config`) y la usa `deca/services/`.
+  importa `config` y `numeros`) y la usa `deca/services/`.
 - Esquema: columna nueva = entrada en `MIGRACIONES` (`deca/db.py`) **y** en `deca/schema.sql`, subiendo
   `VERSION_ESQUEMA`.
 - Ajuste nuevo = campo en `Settings` con valor por defecto seguro, documentado en `docs/CONFIGURACION.md` (lo
