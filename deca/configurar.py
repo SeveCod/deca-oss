@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
@@ -112,6 +113,18 @@ _GESTIONADAS = (*(c.clave for c in CAMPOS), *(k for k, _ in _SECRETOS), "TELEGRA
 
 def _configurado(valor: str | None) -> bool:
     return bool(valor and valor.strip() and valor.strip() != PLACEHOLDER)
+
+
+def url_local(valor: str | None) -> bool:
+    """BASE_URL que apunta a esta máquina (la del ejemplo de entorno): vale para probar, pero los QR impresos con
+    ella no se abren desde ningún otro sitio."""
+    host = urlsplit((valor or "").strip()).hostname or ""
+    return host in ("127.0.0.1", "localhost", "::1") or host.endswith(".localhost")
+
+
+def _ya_configurado(campo: _Campo, valor: str) -> bool:
+    """Un BASE_URL local cuenta como provisional: el asistente lo pregunta y ``--base-url`` lo cambia sin --forzar."""
+    return _configurado(valor) and not (campo.clave == "BASE_URL" and url_local(valor))
 
 
 def fusionar_env(texto: str, nuevos: Mapping[str, str]) -> str:
@@ -208,9 +221,9 @@ def ejecutar(
             de_cli = getattr(args, campo.flag)
             if de_cli is not None:
                 valor = campo.validado(de_cli)
-                if _configurado(actual) and valor != actual and not args.forzar:
+                if _ya_configurado(campo, actual) and valor != actual and not args.forzar:
                     raise ConfigError(f"{campo.clave} ya está configurada en {ruta}; usa --forzar para cambiarla")
-            elif _configurado(actual) and not args.forzar:
+            elif _ya_configurado(campo, actual) and not args.forzar:
                 continue
             elif interactivo:
                 valor = _preguntar_valido(preguntar, campo, actual if _configurado(actual) else campo.defecto)
@@ -269,6 +282,9 @@ def ejecutar(
         return 1
     if not settings.empresa_completa:
         log.warning("Faltan datos del transportista: sin ellos no se puede emitir ningún DeCA")
+    if url_local(settings.base_url):
+        log.warning("BASE_URL es %s: los QR y las URL de descarga apuntarán a esta máquina y no se abrirán desde "
+                    "fuera. Para producción, pasa la URL pública con --base-url", settings.base_url)
     log.info("Hecho. Reinicia la app para aplicar la configuración (docker compose restart o "
              "systemctl restart deca)")
     return 0

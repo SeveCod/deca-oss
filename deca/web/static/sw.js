@@ -9,7 +9,7 @@
  * - Cache-first para /qr/ y la copia y el QR original de los DeCA de terceros
  *   (/terceros/<id>/pdf y /qr.png): el conductor enseña el DeCA sin cobertura.
  * - Páginas del conductor (/conductor, /decas/<id>, /terceros/<id>): red primero y copia en PAGINAS, para
- *   abrirlas sin cobertura. app.js vacía PAGINAS al cerrar sesión (móvil compartido).
+ *   abrirlas sin cobertura. app.js vacía PAGINAS y las copias de /terceros/ al cerrar sesión (móvil compartido).
  * - Nunca se guarda una respuesta redirigida (sesión caducada → login), que suplantaría a la buena.
  * - El resto, red primero sin guardar nada.
  * Los nombres CACHE y PAGINAS se repiten al principio de app.js: cambiarlos en los dos sitios.

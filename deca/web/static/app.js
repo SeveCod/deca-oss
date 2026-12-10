@@ -415,13 +415,27 @@
     });
   }
 
-  // Cerrar sesión borra las páginas guardadas: el siguiente que use el móvil no ve las del anterior
+  // Cerrar sesión borra las páginas guardadas y las copias de los DeCA de terceros (/terceros/<id>/pdf y
+  // /qr.png, que sw.js sirve cache-first): el siguiente que use el móvil no ve las del anterior. El shell
+  // estático y los /d/ y /qr/ (públicos) se quedan en CACHE.
+  function borrarTerceros() {
+    return caches.open(CACHE).then(function (c) {
+      return c.keys().then(function (peticiones) {
+        return Promise.all(peticiones.filter(function (r) {
+          return new URL(r.url).pathname.indexOf("/terceros/") === 0;
+        }).map(function (r) { return c.delete(r); }));
+      });
+    });
+  }
+
   function prepararLogout() {
     var form = document.querySelector('form[action="/logout"]');
     if (!form || !("caches" in window)) return;
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      caches.delete(PAGINAS).catch(function () {}).then(function () { form.submit(); });
+      Promise.all([caches.delete(PAGINAS), borrarTerceros()]).catch(function () {}).then(function () {
+        form.submit();
+      });
     });
   }
 

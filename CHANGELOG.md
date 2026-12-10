@@ -3,6 +3,22 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## Sin publicar
+
+### Cambiado
+- Al emitir, el DeCA guarda una copia de la razón social, el NIF y el domicilio del cargador (esquema v12): editar
+  la ficha ya no cambia lo que la app muestra ni exporta de un DeCA emitido. Los emitidos antes no se rellenan y
+  siguen mostrando la ficha.
+- Una tractora de la flota no se emite sin semirremolque (art. 6 g); un rígido o un vehículo fuera de la flota sí.
+- `configurar` trata un `BASE_URL` local (el de `.env.example`) como pendiente: lo pregunta, `--base-url` lo cambia
+  sin `--forzar` y, si se queda, avisa al terminar.
+
+### Corregido
+- Cerrar sesión borra también del móvil las copias de los DeCA de terceros que guarda el service worker.
+
+### Tests
+- Guardias de los invariantes de CLAUDE.md que no tenían test (`tests/test_guardias.py`).
+
 ## 1.0.0 — 2026-12-06 — primera versión pública
 
 ### Emisión del DeCA

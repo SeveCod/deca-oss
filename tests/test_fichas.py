@@ -14,7 +14,7 @@ from deca.services import fichas
 
 
 def test_migrate_idempotente_y_version(conn: sqlite3.Connection) -> None:
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     migrate(conn)  # segunda vez no hace nada ni falla
@@ -104,6 +104,6 @@ def test_migracion_v5_a_v6_sesion_version(tmp_path: Path) -> None:
     c.execute("INSERT INTO usuarios (nombre, usuario, pin_hash, rol, creado_en)"
               " VALUES ('Ana', 'ana', 'x', 'oficina', '2026-09-30T00:00:00Z')")
     migrate(c)
-    assert c.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert c.execute("PRAGMA user_version").fetchone()[0] == 12
     assert fichas.obtener_usuario_por_login(c, "ana").sesion_version == 0
     c.close()
