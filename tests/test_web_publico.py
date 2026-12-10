@@ -157,3 +157,17 @@ def test_healthz_falla_si_la_bd_no_responde(client: TestClient, settings: Settin
         f.unlink(missing_ok=True)
     r = client.get("/healthz")
     assert r.status_code == 503 and r.json() == {"ok": False}
+
+
+def test_healthz_falla_con_503_si_el_disco_no_deja_abrir_la_bd(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
+) -> None:
+    """Carpeta de datos sin permisos o que es un fichero (``mkdir`` lanza OSError, no sqlite3.Error)."""
+    from deca.web import routes_publico
+
+    def sin_permiso(settings: object) -> None:
+        raise PermissionError("sin permiso")
+
+    monkeypatch.setattr(routes_publico.db, "connect", sin_permiso)
+    r = client.get("/healthz")
+    assert r.status_code == 503 and r.json() == {"ok": False}

@@ -18,7 +18,7 @@ from deca.web.app import FiltroRutasSecretas
 
 
 def _otro(conn: sqlite3.Connection) -> Cargador:
-    return fichas.crear_cargador(conn, razon_social="Otra S.L.", nif="B36222222", domicilio="Castrolán")
+    return fichas.crear_cargador(conn, razon_social="Otra S.L.", nif="B00000022", domicilio="Castrolán")
 
 
 def test_renovar_y_revocar(conn: sqlite3.Connection, cargador: Cargador) -> None:
@@ -108,3 +108,21 @@ def test_access_log_tapa_el_token() -> None:
     registro = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d', args, None)
     filtro.filter(registro)
     assert token not in registro.getMessage() and "/c/***/7.pdf" in registro.getMessage()
+
+
+def test_el_enlace_del_cargador_no_sirve_lo_purgado(
+    client: TestClient, conn: sqlite3.Connection, settings: Settings,  # noqa: F811
+    cargador: Cargador, deca_generado: Callable[..., Deca],
+) -> None:
+    """Pasado el plazo de conservación el PDF se borra: el enlace deja de listarlo y de servirlo."""
+    from datetime import UTC, datetime
+
+    from deca.services import tareas
+
+    d = deca_generado()
+    token = fichas.renovar_enlace_cargador(conn, cargador.id)
+    conn.execute("UPDATE decas SET estado = 'entregado', url_activa = 0, finalizado_en = '2020-01-01T00:00:00Z'"
+                 " WHERE id = ?", (d.id,))
+    assert tareas.tarea_diaria(conn, settings, datetime(2026, 12, 10, tzinfo=UTC))["purgados"] == 1
+    assert client.get(f"/c/{token}/{d.id}.pdf").status_code == 404
+    assert f"/c/{token}/{d.id}.pdf" not in client.get(f"/c/{token}").text

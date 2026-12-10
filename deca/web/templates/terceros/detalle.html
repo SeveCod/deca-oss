@@ -24,7 +24,7 @@
     {% if t.ruta_pdf %}
     <a class="boton grande" href="/terceros/{{ t.id }}/pdf" target="_blank" rel="noopener">Abrir PDF (copia guardada)</a>
     {% else %}
-    <p class="aviso">La copia se purgó el {{ t.purgado_en|hora }} (13 meses).</p>
+    <p class="aviso">La copia se purgó el {{ t.purgado_en|hora }} (fin del plazo de conservación).</p>
     {% endif %}
   </div>
 

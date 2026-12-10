@@ -115,6 +115,16 @@ def test_faltan_datos_obligatorios_sin_terminal(entorno: Path) -> None:
     assert not _env(entorno).exists()
 
 
+def test_no_cambia_el_usuario_del_bot_sin_forzar(entorno: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:token-de-prueba")
+    assert cli.main(["configurar", *BASICOS, "--telegram-usuario", "EjemploDecaBot"]) == 0
+    assert cli.main(["configurar", *BASICOS, "--telegram-usuario", "OtroDecaBot"]) == 1
+    assert Settings(_env_file=_env(entorno)).telegram_bot_username == "EjemploDecaBot"
+    assert cli.main(["configurar", *BASICOS, "--telegram-usuario", "@EjemploDecaBot"]) == 0  # el mismo: sin cambio
+    assert cli.main(["configurar", "--forzar", *BASICOS, "--telegram-usuario", "OtroDecaBot"]) == 0
+    assert Settings(_env_file=_env(entorno)).telegram_bot_username == "OtroDecaBot"
+
+
 def test_los_secretos_vienen_del_entorno_y_no_se_registran(
     entorno: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -279,3 +289,10 @@ def test_base_url_local_avisa_al_terminar(entorno: Path, caplog: pytest.LogCaptu
     with caplog.at_level(logging.WARNING, logger="deca.configurar"):
         assert cli.main(["configurar", *sin_url]) == 0
     assert any("BASE_URL es http://127.0.0.1:8010" in r.getMessage() for r in caplog.records)
+
+
+def test_base_url_con_ruta_no_se_escribe(entorno: Path) -> None:
+    otro = list(BASICOS)
+    otro[otro.index("--base-url") + 1] = "https://deca.example.com/app"
+    assert cli.main(["configurar", *otro]) == 1
+    assert not _env(entorno).exists() or "/app" not in _env(entorno).read_text(encoding="utf-8")

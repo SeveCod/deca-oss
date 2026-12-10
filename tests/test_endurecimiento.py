@@ -35,3 +35,13 @@ def test_unidad_systemd_endurecida() -> None:
         "RestrictSUIDSGID": "true",
     }
     assert {k: directivas.get(k) for k in esperadas} == esperadas
+
+
+def test_la_imagen_lleva_la_licencia_y_los_avisos() -> None:
+    """La imagen distribuye el código (AGPL-3.0) y ``static/lib/jsQR.js`` (Apache-2.0 §4): las dos licencias piden
+    entregar su texto con la copia."""
+    copias = re.findall(r"^COPY\s+(.+)$", (RAIZ / "Dockerfile").read_text(encoding="utf-8"), re.MULTILINE)
+    copiado = " ".join(copias).split()
+    assert {"LICENSE", "NOTICE", "LICENSES"} <= set(copiado), copias
+    ignorado = (RAIZ / ".dockerignore").read_text(encoding="utf-8").split()
+    assert not {"LICENSE", "NOTICE", "LICENSES", "LICENSES/"} & set(ignorado)

@@ -32,7 +32,7 @@ from deca.extraccion import qr_lector
 from deca.limite import VentanaIntentos
 from deca.models import Deca, DecaTercero, Envio, Usuario
 from deca.services import auditoria, captura, decas, fichas, notificaciones, publicacion, qr, terceros
-from deca.services.pdf import fmt_peso
+from deca.services.pdf import cantidad, fmt_peso
 from deca.tiempo import ahora_utc, fecha_leida, hoy_en
 
 log = logging.getLogger("deca.telegram")
@@ -223,18 +223,12 @@ def recortar_caption(texto: str, limite: int = LIMITE_CAPTION) -> str:
 # ---------------------------------------------------------------- avisos de DeCA
 
 
-def _peso(valor: float | None, alternativa: str | None) -> str:
-    if valor is not None:
-        return f"{fmt_peso(valor)} kg"  # igual que en el PDF (1.234,5 kg; antes salía «1.234» y 0,4 → «0»)
-    return alternativa or ""
-
-
 def _linea_envio(env: Envio) -> str:
     """Un movimiento en una línea (aviso del DeCA y resumen del borrador); «—» en lo que falte."""
     e = html.escape
     albaran = f" · albarán {e(env.numero_albaran)}" if env.numero_albaran else ""
     return (f"{env.orden}. {e(env.origen) or '—'} → {e(env.destino) or '—'} · {e(env.naturaleza) or '—'} · "
-            f"{e(_peso(env.peso_kg, env.magnitud_alternativa)) or '—'}{albaran}")
+            f"{e(cantidad(env)) or '—'}{albaran}")
 
 
 def texto_deca(conn: sqlite3.Connection, settings: Settings, deca: Deca, evento: Evento,
@@ -621,7 +615,7 @@ def texto_captura(conn: sqlite3.Connection, settings: Settings, res: captura.Res
             ("Origen", r.origen.valor, r.origen.confianza),
             ("Destino", r.destino.valor, r.destino.confianza),
             ("Naturaleza", r.naturaleza.valor, r.naturaleza.confianza),
-            ("Peso", _peso(peso, None) if peso is not None else None, r.peso_kg.confianza),
+            ("Peso", f"{fmt_peso(peso)} kg" if peso is not None else None, r.peso_kg.confianza),
             ("Nº de albarán", r.numero_albaran.valor, r.numero_albaran.confianza),
             ("Hora de carga", r.hora_carga.valor, r.hora_carga.confianza),
             ("Fecha", _fmt_fecha(r.fecha.valor), r.fecha.confianza),

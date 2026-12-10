@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -94,9 +94,14 @@ def get_conn(settings: Settings = Depends(get_settings)) -> Iterator[sqlite3.Con
         conn.close()
 
 
-async def leer_form(request: Request) -> FormData:
-    """Formulario completo (incluidos ficheros); se resuelve en el bucle y la ruta puede ser síncrona."""
-    return await request.form()
+async def leer_form(request: Request) -> AsyncIterator[FormData]:
+    """Formulario completo (incluidos ficheros); se resuelve en el bucle y la ruta puede ser síncrona. Se cierra al
+    acabar la petición: los ficheros subidos son temporales y, sin cerrar, quedan abiertos hasta el recolector."""
+    form = await request.form()
+    try:
+        yield form
+    finally:
+        await form.close()
 
 
 def usuario_opcional(
@@ -135,8 +140,15 @@ def texto(datos: FormData, campo: str) -> str:
     return valor.strip() if isinstance(valor, str) else ""
 
 
+_ID_MAX = 2**63 - 1  # el INTEGER más grande de SQLite
+
+
 def id_o_none(texto: str) -> int | None:
-    return int(texto) if texto.isdigit() else None
+    """Id tecleado o de un formulario; None si no son solo cifras ASCII («²» es ``isdigit``) o no cabe en SQLite."""
+    if not (texto.isascii() and texto.isdigit()):
+        return None
+    numero = int(texto)
+    return numero if numero <= _ID_MAX else None
 
 
 def redir(url: str, msg: str | None = None) -> RedirectResponse:
@@ -155,10 +167,10 @@ def _fecha(valor: Any) -> str:
     return valor.strftime("%d/%m/%Y") if hasattr(valor, "strftime") else str(valor)
 
 
-def crear_templates(app_nombre: str = "DeCA") -> Jinja2Templates:
+def crear_templates(app_nombre: str, zona: str) -> Jinja2Templates:
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR), autoescape=True)
     env.globals["APP_NOMBRE"] = app_nombre  # Settings.app_nombre: títulos y cabecera
-    env.filters["hora"] = lambda v: fmt_madrid(v) if v else ""
+    env.filters["hora"] = lambda v: fmt_madrid(v, zona) if v else ""  # Settings.zona_horaria, como el PDF
     env.filters["fecha"] = _fecha
     env.filters["peso"] = fmt_peso
     env.globals["ESTADOS"] = ESTADOS

@@ -21,7 +21,8 @@ conductores. Cómo cubre cada requisito: [docs/LEGAL.md](docs/LEGAL.md).
 
 ## Cómo funciona
 
-1. El conductor (o la oficina) hace una **foto del albarán** con el móvil; hasta 5 albaranes por DeCA.
+1. El conductor (o la oficina) hace una **foto del albarán** con el móvil; hasta 5 fotos (una por albarán) por DeCA.
+   Las líneas que se añaden a mano en el formulario no tienen ese tope.
 2. Un modelo de visión, vía [OpenRouter](https://openrouter.ai), **propone** origen, destino, naturaleza,
    peso, nº de albarán, fecha y cargador, cada dato con su nivel de confianza.
 3. Una persona **revisa y confirma** el formulario. El cargador contractual se elige siempre de su ficha,
@@ -82,7 +83,7 @@ Requiere Python 3.12 y [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run python -m deca configurar     # escribe ./.env, migra la BD y crea el usuario de oficina
 uv run python -m deca serve          # http://127.0.0.1:8010  (--reload para desarrollo)
-uv run pytest                        # suite completa, sin red
+uv run pytest                        # suite completa sin red (los e2e del navegador, aparte: tests/e2e)
 ```
 
 Otras órdenes: `python -m deca --help` (tarea diaria, copias, Telegram, vigilancia…).

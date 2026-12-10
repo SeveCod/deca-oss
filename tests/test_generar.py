@@ -192,6 +192,8 @@ def test_fmt_peso() -> None:
     assert fmt_peso(24500) == "24.500"
     assert fmt_peso(1234.5) == "1.234,5"
     assert fmt_peso(7) == "7"
+    # Con decimales que redondean a entero no queda la coma colgando («24.500, kg»)
+    assert fmt_peso(24500.001) == "24.500" and fmt_peso(0.004) == "0" and fmt_peso(0.4) == "0,4"
 
 
 def test_numeracion_correlativa_al_generar(deca_generado: Callable[..., Deca]) -> None:
@@ -326,3 +328,24 @@ def test_la_nota_de_horas_dice_la_zona_configurada(
     b = decas.crear_borrador(conn, hacer_form(), usuario_oficina, s)
     d = decas.generar(conn, s, b.id, usuario_oficina)
     assert nota in _texto(_pdf(s, d))
+
+
+@pytest.mark.parametrize("peso", ["inf", "1e400"])
+def test_peso_infinito_no_genera(deca_generado: Callable[..., Deca], peso: str) -> None:
+    """«inf» (o un número que desborda a infinito) pasaba el «mayor que 0» y salía impreso en el PDF legal."""
+    envio = EnvioForm(origen="Vigo", destino="O Porriño", naturaleza="Pescado congelado", peso_kg=peso)
+    with pytest.raises(decas.ValidacionError, match="peso"):
+        deca_generado(envios=[envio])
+
+
+@pytest.mark.parametrize("origen", ["Constanța", "Łódź", "Vi\x00go", "Puerto 🚚"])
+def test_texto_que_el_pdf_no_puede_imprimir_no_genera(deca_generado: Callable[..., Deca], origen: str) -> None:
+    """La fuente del PDF (Helvetica, WinAnsi) pinta «■» en lo que no tiene: un dato del art. 6 dejaría de ser fiel."""
+    envio = EnvioForm(origen=origen, destino="Vigo", naturaleza="Maíz", peso_kg=1000)
+    with pytest.raises(decas.ValidacionError, match="no se puede escribir en el PDF"):
+        deca_generado(envios=[envio])
+
+
+def test_eñes_tildes_y_euro_si_se_imprimen(deca_generado: Callable[..., Deca]) -> None:
+    envio = EnvioForm(origen="A Coruña, Àvila, Güeñes", destino="Vigo", naturaleza="Maíz (12 €/t)", peso_kg=1000)
+    assert deca_generado(envios=[envio]).estado == "generado"

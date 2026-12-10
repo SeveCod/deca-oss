@@ -73,7 +73,7 @@ def test_payload_del_contrato(
     api: TestClient, deca_generado: Callable[..., Deca], cargador: Any,
 ) -> None:
     d = deca_generado(envios=[
-        EnvioForm(origen="Puerto de Vigo", destino="PIENOR 1 - Fontelo", naturaleza="Maíz",
+        EnvioForm(origen="Puerto de Vigo", destino="PIEJEM 1 - Fontelo", naturaleza="Maíz",
                   peso_kg=12500.5, numero_albaran="A-1"),
         EnvioForm(origen="Puerto de Vigo", destino="Granxa Y - Vilafría", naturaleza="Soja",
                   magnitud_alternativa="2 contenedores", numero_albaran="A-2"),
@@ -87,7 +87,7 @@ def test_payload_del_contrato(
         "matricula_tractora": d.matricula_tractora, "matricula_semirremolque": d.matricula_semirremolque,
         "cargador": cargador.razon_social, "cargador_nif": cargador.nif,
         "envios": [
-            {"orden": 1, "origen": "Puerto de Vigo", "destino": "PIENOR 1 - Fontelo", "naturaleza": "Maíz",
+            {"orden": 1, "origen": "Puerto de Vigo", "destino": "PIEJEM 1 - Fontelo", "naturaleza": "Maíz",
              "peso_kg": 12500.5, "magnitud_alternativa": None, "numero_albaran": "A-1"},
             {"orden": 2, "origen": "Puerto de Vigo", "destino": "Granxa Y - Vilafría", "naturaleza": "Soja",
              "peso_kg": None, "magnitud_alternativa": "2 contenedores", "numero_albaran": "A-2"},

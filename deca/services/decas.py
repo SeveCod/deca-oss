@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import logging
+import math
 import sqlite3
 import uuid
 from datetime import date, datetime, timedelta
@@ -21,7 +22,17 @@ from typing import Any
 
 from deca.config import PLACEHOLDER, Settings
 from deca.db import transaccion
-from deca.models import Cargador, Deca, DecaForm, Envio, EstadoDeca, Usuario, normalizar_matricula
+from deca.models import (
+    PREFIJO_BORRADOR,
+    TAMANO_MAX_PDF,
+    Cargador,
+    Deca,
+    DecaForm,
+    Envio,
+    EstadoDeca,
+    Usuario,
+    normalizar_matricula,
+)
 from deca.services import auditoria, coherencia, notificaciones, publicacion
 from deca.services.numeracion import siguiente_numero
 from deca.services.pdf import render_pdf
@@ -29,9 +40,6 @@ from deca.services.qr import qr_png
 from deca.tiempo import a_madrid, ahora_utc, iso_utc
 
 log = logging.getLogger(__name__)
-
-TAMANO_MAX_PDF = 5 * 1024 * 1024
-PREFIJO_BORRADOR = "BORRADOR-"
 
 
 class DecaError(Exception):
@@ -126,7 +134,8 @@ def pdf_de_cargador(
 
 
 def pdf_archivado(settings: Settings, deca: Deca) -> Path:
-    """PDF archivado (13 meses) de un DeCA emitido, comprobado contra el ``hash_pdf`` guardado al generarlo."""
+    """PDF archivado (``MESES_RETENCION`` meses) de un DeCA emitido, comprobado contra el ``hash_pdf`` guardado al
+    generarlo."""
     ruta = settings.data_dir / deca.ruta_pdf if deca.ruta_pdf else None
     if ruta is None or not ruta.is_file():
         raise NoEncontrado(f"PDF archivado del DeCA {deca.id}")
@@ -327,6 +336,21 @@ _TEXTOS_ENVIO = (("origen", "el origen"), ("destino", "el destino"), ("naturalez
                  ("magnitud_alternativa", "la otra magnitud"), ("numero_albaran", "el nº de albarán"))
 
 
+def _no_imprimible(texto: str | None) -> str:
+    """Caracteres que la fuente del PDF (Helvetica, codificación WinAnsi/cp1252) no tiene y pintaría como «■»:
+    fuera de cp1252 o de control (salvo el salto de línea de las observaciones)."""
+    malos = []
+    for c in texto or "":
+        try:
+            c.encode("cp1252")
+        except UnicodeEncodeError:
+            malos.append(c)
+            continue
+        if ord(c) < 32 and c not in "\n\r\t":
+            malos.append(repr(c))
+    return " ".join(dict.fromkeys(malos))
+
+
 def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador) -> list[str]:
     """Datos mínimos del art. 6 de la Orden FOM/2861/2012. ``[]`` = se puede generar."""
     errores: list[str] = []
@@ -356,11 +380,31 @@ def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador) -> list[st
             errores.append(f"Envío {i}: falta el lugar de destino")
         if not e.naturaleza.strip():
             errores.append(f"Envío {i}: falta la naturaleza de la mercancía")
-        if not ((e.peso_kg is not None and e.peso_kg > 0) or (e.magnitud_alternativa or "").strip()):
+        if not ((e.peso_kg is not None and 0 < e.peso_kg < math.inf) or (e.magnitud_alternativa or "").strip()):
             errores.append(f"Envío {i}: falta el peso (mayor que 0) u otra magnitud")
         for campo, nombre in _TEXTOS_ENVIO:
             if len(getattr(e, campo) or "") > MAX_TEXTO_ENVIO:
                 errores.append(f"Envío {i}: {nombre} supera los {MAX_TEXTO_ENVIO} caracteres")
+
+    textos = [
+        ("razón social del cargador", cargador.razon_social), ("NIF del cargador", cargador.nif),
+        ("domicilio del cargador", cargador.domicilio),
+        ("razón social del transportista", deca.transportista_razon_social),
+        ("NIF del transportista", deca.transportista_nif),
+        ("domicilio del transportista", deca.transportista_domicilio),
+        ("matrícula de la tractora", deca.matricula_tractora),
+        ("matrícula del semirremolque", deca.matricula_semirremolque),
+        ("autorización especial", deca.autorizacion_especial), ("observaciones", deca.observaciones),
+        ("motivo del cambio", deca.motivo_cambio),
+    ]
+    for i, e in enumerate(envios, start=1):
+        textos += [(f"envío {i}, {nombre}", getattr(e, campo)) for campo, nombre in
+                   (("origen", "origen"), ("destino", "destino"), ("naturaleza", "naturaleza"),
+                    ("magnitud_alternativa", "otra magnitud"), ("numero_albaran", "nº de albarán"))]
+    for nombre, texto in textos:
+        if malos := _no_imprimible(texto):
+            errores.append(f"{nombre.capitalize()}: «{malos}» no se puede escribir en el PDF (cámbialo por letras sin"
+                           " ese signo)")
     return errores
 
 
@@ -379,6 +423,18 @@ def _foto_permitida(conn: sqlite3.Connection, deca_id: int, foto_id: int, usuari
     ).fetchone() is not None
 
 
+def _exigir_fichas(conn: sqlite3.Connection, cargador_id: int | None, conductor_id: int | None) -> None:
+    """El cargador y el conductor llegan del formulario: uno que no existe es un error de validación, no un 500
+    por la clave foránea."""
+    errores = []
+    if cargador_id is not None and not conn.execute("SELECT 1 FROM cargadores WHERE id = ?", (cargador_id,)).fetchone():
+        errores.append("El cargador elegido no existe")
+    if conductor_id is not None and not conn.execute("SELECT 1 FROM usuarios WHERE id = ?", (conductor_id,)).fetchone():
+        errores.append("El conductor elegido no existe")
+    if errores:
+        raise ValidacionError(errores)
+
+
 def _insertar_envios(conn: sqlite3.Connection, deca_id: int, form: DecaForm, usuario: Usuario) -> None:
     for i, e in enumerate(form.envios, start=1):
         if e.foto_id is not None and not _foto_permitida(conn, deca_id, e.foto_id, usuario):
@@ -391,7 +447,7 @@ def _insertar_envios(conn: sqlite3.Connection, deca_id: int, form: DecaForm, usu
              e.numero_albaran, e.hora_carga),
         )
         if e.foto_id is not None:
-            # La foto queda ligada al primer DeCA que la usa (para la purga a 13 meses).
+            # La foto queda ligada al primer DeCA que la usa (para la purga a ``MESES_RETENCION`` meses).
             conn.execute("UPDATE fotos SET deca_id = ? WHERE id = ? AND deca_id IS NULL", (deca_id, e.foto_id))
 
 
@@ -473,6 +529,7 @@ def crear_borrador(
     if conductor_id is None and usuario.rol == "conductor":
         conductor_id = usuario.id
     with transaccion(conn):
+        _exigir_fichas(conn, form.cargador_id, conductor_id)
         cur = conn.execute(
             "INSERT INTO decas (numero, version, uuid_url, cargador_id, transportista_razon_social,"
             " transportista_nif, transportista_domicilio, fecha_transporte, matricula_tractora,"
@@ -508,6 +565,7 @@ def actualizar_borrador(
     with transaccion(conn):
         deca = _deca(conn, deca_id)
         _exigir_estado(deca, ("borrador",), "editar")
+        _exigir_fichas(conn, form.cargador_id, form.conductor_id)
         antes = instantanea(conn, deca_id)
         _set(
             conn, deca_id,
@@ -657,7 +715,7 @@ def marcar_en_ruta(conn: sqlite3.Connection, deca_id: int, usuario: Usuario) -> 
 
 def entregar_vencidos(conn: sqlite3.Connection, settings: Settings, ahora: datetime) -> int:
     """Da por entregados los DeCA en servicio creados hace ``dias_entrega_automatica`` días (fecha de Madrid)
-    y retira su URL pública; el archivo se conserva 13 meses desde ahí. Si la fecha de transporte es
+    y retira su URL pública; el archivo se conserva ``MESES_RETENCION`` meses desde ahí. Si la fecha de transporte es
     posterior a la creación, cuenta desde ella.
 
     La empresa no marca la entrega a mano: todo se entrega (decisión del propietario, 2026-10-04; plazo de

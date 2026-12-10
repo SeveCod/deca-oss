@@ -24,10 +24,10 @@ def test_migrate_idempotente_y_version(conn: sqlite3.Connection) -> None:
 
 
 def test_cargador_alta_edicion_baja(conn: sqlite3.Connection) -> None:
-    c = fichas.crear_cargador(conn, razon_social=" Frío Galicia S.L. ", nif="b-36 222 222", domicilio="Vigo")
-    assert c.nif == "B36222222" and c.razon_social == "Frío Galicia S.L." and c.activo
+    c = fichas.crear_cargador(conn, razon_social=" Frío Ejemplo S.L. ", nif="b-00 000 022", domicilio="Vigo")
+    assert c.nif == "B00000022" and c.razon_social == "Frío Ejemplo S.L." and c.activo
     c2 = fichas.actualizar_cargador(conn, c.id, domicilio="Rúa Nova 3, Vigo", email="a@b.test")
-    assert c2.domicilio == "Rúa Nova 3, Vigo" and c2.email == "a@b.test" and c2.nif == "B36222222"
+    assert c2.domicilio == "Rúa Nova 3, Vigo" and c2.email == "a@b.test" and c2.nif == "B00000022"
     fichas.baja_cargador(conn, c.id)
     assert fichas.obtener_cargador(conn, c.id).activo is False
     assert c.id not in [x.id for x in fichas.listar_cargadores(conn)]
@@ -74,6 +74,13 @@ def test_vehiculo_alta_edicion_baja_y_unicidad(conn: sqlite3.Connection) -> None
     assert len(fichas.listar_vehiculos(conn, solo_activos=False)) == 1
 
 
+@pytest.mark.parametrize("pin", ["123", "1234567890123", "abcd", "12a4", "²²²²", "١٢٣٤"])
+def test_pin_solo_de_4_a_12_cifras_ascii(conn: sqlite3.Connection, pin: str) -> None:
+    """«²» y las cifras arábigas son ``isdigit`` pero no se pueden teclear en el login (teclado numérico)."""
+    with pytest.raises(fichas.FichaError, match="entre 4 y 12 cifras"):
+        fichas.crear_usuario(conn, nombre="Pin", usuario="pin", pin=pin, rol="oficina")
+
+
 def test_usuario_alta_pin_hasheado_edicion_baja(conn: sqlite3.Connection) -> None:
     u = fichas.crear_usuario(conn, nombre="Luis", usuario="Luis", pin="4321", rol="conductor")
     assert u.usuario == "luis" and u.rol == "conductor" and u.activo
@@ -107,3 +114,23 @@ def test_migracion_v5_a_v6_sesion_version(tmp_path: Path) -> None:
     assert c.execute("PRAGMA user_version").fetchone()[0] == 12
     assert fichas.obtener_usuario_por_login(c, "ana").sesion_version == 0
     c.close()
+
+
+def test_vehiculo_habitual_inexistente_es_error_de_ficha(conn: sqlite3.Connection) -> None:
+    """Llega de un formulario: sin esto, la clave foránea daba un 500."""
+    with pytest.raises(fichas.FichaError, match="no existe"):
+        fichas.crear_usuario(conn, nombre="Luis", usuario="luis", pin="4321", rol="conductor", vehiculo_habitual_id=999)
+    u = fichas.crear_usuario(conn, nombre="Luis", usuario="luis", pin="4321", rol="conductor")
+    with pytest.raises(fichas.FichaError, match="no existe"):
+        fichas.actualizar_usuario(conn, u.id, vehiculo_habitual_id=999)
+
+
+@pytest.mark.parametrize("nif", [" - ", "..."])
+def test_un_nif_que_solo_tiene_separadores_es_obligatorio(conn: sqlite3.Connection, nif: str) -> None:
+    with pytest.raises(fichas.FichaError, match="obligatorio"):
+        fichas.crear_cargador(conn, razon_social="Cargas Ejemplo S.L.", nif=nif, domicilio="Calle 1")
+
+
+def test_una_matricula_que_solo_tiene_separadores_es_obligatoria(conn: sqlite3.Connection) -> None:
+    with pytest.raises(fichas.FichaError, match="obligatorio"):
+        fichas.crear_vehiculo(conn, matricula="---", tipo="tractora")

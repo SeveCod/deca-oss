@@ -4,41 +4,33 @@ desde que llega la petición con la foto, no desde que empieza la llamada a Open
 
 from __future__ import annotations
 
-import io
-import json
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
 import respx
+from conftest import sobre_openrouter
 from conftest_web import client, login  # noqa: F401  (fixtures)
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from deca.config import Settings
 from deca.extraccion import extraer_campos, qr_lector
 from deca.models import Cargador, Usuario
+from tests.conftest import OPENROUTER_FALSO, jpeg
 
 URL_OPENROUTER = "https://openrouter.test/api/v1/chat/completions"
 
 
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
-    return settings.model_copy(update={"openrouter_api_key": "sk-or-prueba",
-                                       "openrouter_base_url": "https://openrouter.test/api/v1"})
-
-
-def _jpeg() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (800, 600), (230, 230, 230)).save(buf, format="JPEG")
-    return buf.getvalue()
+    return settings.model_copy(update=OPENROUTER_FALSO)
 
 
 def _respuesta() -> httpx.Response:
     campos = {c: {"valor": None, "confianza": "baja"} for c in ("origen", "destino", "naturaleza", "peso_kg",
                                                                 "cargador_texto", "fecha")}
-    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(campos)}}]})
+    return httpx.Response(200, json=sobre_openrouter(campos))
 
 
 def _reloj_con_qr_lento(monkeypatch: pytest.MonkeyPatch, segundos_qr: float) -> list[float]:
@@ -75,7 +67,7 @@ def test_el_qr_lento_se_descuenta_del_presupuesto(
     c = login("ana", "1234")
     with respx.mock() as mock:
         timeouts = _timeouts_de_openrouter(mock)
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     assert r.status_code == 303
     # 80 s desde que llegó la foto, menos 50 del QR: quedan 30 (sin descontar, serían los 60 de OPENROUTER_TIMEOUT_S)
     assert timeouts == [pytest.approx(30.0)]
@@ -89,7 +81,7 @@ def test_si_el_qr_agota_el_presupuesto_no_se_llama_a_openrouter(
     c = login("ana", "1234")
     with respx.mock(assert_all_called=False) as mock:
         timeouts = _timeouts_de_openrouter(mock)
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     # Sin tiempo no se llama (nginx ya habría cortado); el borrador se crea igual, con la línea a mano
     assert timeouts == [] and r.status_code == 303 and "/editar" in r.headers["location"]
 

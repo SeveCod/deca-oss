@@ -27,8 +27,9 @@
         inp.removeAttribute("data-regla-valor");
         inp.removeAttribute("data-aviso");
       });
-      // Ni las notas ni las sugerencias de la lectura, ni la nota de la regla (vive solo bajo la primera línea)
-      copia.querySelectorAll("[data-aviso-nota], [data-sugerencia], [data-nota-regla]").forEach(function (n) { n.remove(); });
+      // Ni las notas ni las sugerencias de la lectura (tampoco la del modelo de respaldo), ni la nota de la regla
+      // (vive solo bajo la primera línea)
+      copia.querySelectorAll("[data-aviso-nota], [data-sugerencia], [data-nota-regla], [data-aviso-respaldo]").forEach(function (n) { n.remove(); });
       contenedor.appendChild(copia);
       renumerar(contenedor);
       var primero = copia.querySelector("input:not([type=hidden])");

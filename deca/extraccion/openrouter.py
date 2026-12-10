@@ -114,7 +114,10 @@ def normalizar_peso(texto: str) -> str | None:
     if kg <= 0:
         return None
     if kg == kg.to_integral_value():
-        return str(int(kg))
+        try:
+            return str(int(kg))
+        except ValueError:  # más de 4300 cifras: basura del modelo, no un peso
+            return None
     return format(kg.normalize(), "f")
 
 

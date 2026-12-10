@@ -34,7 +34,8 @@ Solo se da soporte a la última versión publicada.
   }
   ```
 
-  El vhost de ejemplo ([`deploy/nginx-deca.conf`](deploy/nginx-deca.conf)) ya lo incluye. Usa PIN de 6 o
+  El vhost de ejemplo ([`deploy/nginx-deca.conf`](deploy/nginx-deca.conf)) incluye una variante que en IPv6 cuenta
+  por /64 (clave `$deca_limite`) en vez de por dirección. Usa PIN de 6 o
   más cifras para los usuarios de oficina. No publiques el puerto 8010 de la app directamente.
 - **`/api/viajes` no comprueba el origen de la petición**: detrás de un proxy en la misma máquina todo llega
   desde `127.0.0.1`. Si activas `DECA_EXPORT_TOKEN`, bloquea esa ruta en el proxy público

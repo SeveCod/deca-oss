@@ -7,6 +7,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,30 @@ def test_un_fallo_tras_el_pull_explica_como_volver(entorno: dict[str, Path]) -> 
     r, _ = _desplegar(entorno, falla="migrate")
     assert r.returncode != 0
     assert f"reset --hard {PREVIO}" in r.stderr
+
+
+def test_con_data_dir_relativo_copia_aunque_se_lance_desde_otro_directorio(
+    entorno: dict[str, Path], tmp_path: Path
+) -> None:
+    """Con el DATA_DIR por defecto (``data``, relativo) la ruta de la BD tiene que salir absoluta: root lanza el
+    guion desde cualquier directorio y, con la ruta relativa, no encontraba la BD y desplegaba sin copia."""
+    falso = tmp_path / "falso" / "deca"
+    falso.mkdir(parents=True)
+    (falso / "__init__.py").write_text("", encoding="utf-8")
+    (falso / "config.py").write_text(
+        "from pathlib import Path\nclass Settings:\n    db_path = Path('data/deca.sqlite')\n", encoding="utf-8")
+    (entorno["app"] / "data").mkdir()
+    (entorno["app"] / "data" / "deca.sqlite").write_bytes(b"")
+    python = entorno["app"] / ".venv" / "bin" / "python"
+    real = python.read_text(encoding="utf-8").replace(
+        'if [[ "$1" == "-c" ]]; then',
+        f'if [[ "$1" == "-c" ]]; then PYTHONPATH={falso.parent} exec {sys.executable} "$@"; fi\nif false; then')
+    python.write_text(real, encoding="utf-8")
+    otro = tmp_path / "otro"
+    otro.mkdir()
+    env = {**os.environ, "PATH": f"{entorno['bin']}:{os.environ['PATH']}", "DECA_APP_DIR": str(entorno["app"]),
+           "DECA_BACKUP_DIR": str(entorno["app"] / "backups"), "FALLA": "nada-falla"}
+    r = subprocess.run(["bash", str(entorno["guion"])], env=env, cwd=otro, capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert "-m deca backup" in entorno["registro"].read_text(encoding="utf-8"), r.stdout

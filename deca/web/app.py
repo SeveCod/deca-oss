@@ -100,7 +100,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = FastAPI(title=settings.app_nombre, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
-    app.state.templates = deps.crear_templates(settings.app_nombre)
+    app.state.templates = deps.crear_templates(settings.app_nombre, settings.zona_horaria)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.middleware("http")
@@ -127,6 +127,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.exception_handler(decas.NoEncontrado)
     @app.exception_handler(fichas.FichaNoEncontrada)
+    @app.exception_handler(OverflowError)  # un id de la ruta mayor que un INTEGER de SQLite: no existe
     async def _no_encontrado(request: Request, exc: Exception) -> Response:
         return _error(request, 404, "No encontrado", "Lo que buscas no existe o no tienes acceso.")
 

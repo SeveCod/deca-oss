@@ -29,12 +29,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
 
-from deca.config import Settings
+from deca.config import Settings, escribir_atomico
 from deca.db import transaccion
 from deca.extraccion import ExtraccionResult, extraer_campos, fusionar, preparar_imagen, qr_lector
 from deca.extraccion.esquema import FALTA_CLAVE
-from deca.models import Cargador, Deca, DecaForm, EnvioForm, Usuario, normalizar_nombre
-from deca.services import auditoria, decas, fichas
+from deca.models import Cargador, Deca, DecaForm, Envio, EnvioForm, Usuario, normalizar_nombre
+from deca.services import auditoria, decas, fichas, publicacion
 from deca.tiempo import a_madrid, ahora_iso, ahora_utc, fecha_leida, hoy_en, iso_utc
 
 log = logging.getLogger("deca.captura")
@@ -203,10 +203,14 @@ def fusion_de(lecturas: dict[int, ExtraccionResult | None]) -> ExtraccionResult 
     return fusionar(leidas) if leidas else None
 
 
-def extraccion_de_fotos(conn: sqlite3.Connection, deca_id: int) -> tuple[ExtraccionResult | None, bool]:
-    """Resultado fusionado de las fotos del borrador (None si no hay lectura) y si hay fotos."""
-    lecturas = lecturas_por_foto(conn, deca_id)
-    return fusion_de(lecturas), bool(lecturas)
+def _a_form(envio: Envio) -> EnvioForm:
+    """Un envío guardado como línea de formulario (para volver a guardarlo junto a otros)."""
+    return EnvioForm.model_validate(envio.model_dump(include=set(EnvioForm.model_fields)))
+
+
+def extraccion_de_fotos(conn: sqlite3.Connection, deca_id: int) -> ExtraccionResult | None:
+    """Resultado fusionado de las fotos del borrador (None si no hay lectura)."""
+    return fusion_de(lecturas_por_foto(conn, deca_id))
 
 
 def ultima_foto(conn: sqlite3.Connection, deca_id: int) -> int:
@@ -226,7 +230,7 @@ def guardar_formulario(
     with transaccion(conn):
         en_form = {e.foto_id for e in form.envios if e.foto_id is not None}
         _, envios, _ = decas.obtener(conn, deca_id)
-        nuevas = [EnvioForm.model_validate(e.model_dump(include=set(EnvioForm.model_fields))) for e in envios
+        nuevas = [_a_form(e) for e in envios
                   if ultima is not None and e.foto_id is not None and e.foto_id > ultima
                   and e.foto_id not in en_form]
         decas.actualizar_borrador(conn, deca_id, form.model_copy(update={"envios": [*form.envios, *nuevas]}),
@@ -424,9 +428,8 @@ def _insertar_fotos(
     ids: list[int] = []
     for foto, res in zip(fotos, resultados, strict=True):
         destino = settings.data_dir / foto.ruta_rel
-        if not destino.exists():
-            destino.parent.mkdir(parents=True, exist_ok=True)
-            destino.write_bytes(foto.jpeg)
+        if not destino.exists():  # atómico: uno truncado (disco lleno) se reutilizaría en cada subida
+            escribir_atomico(destino, foto.jpeg, publicacion.MODO_PRIVADO)
         cur = conn.execute(
             "INSERT INTO fotos (deca_id, ruta, sha256, subido_por, subido_en, modelo, extraccion_json,"
             " telegram_media_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -610,7 +613,7 @@ def adjuntar_foto_a_borrador(
     ``FotoRepetida`` si esa misma foto ya está en él; ``QrIlegible`` como en ``crear_borrador_desde_fotos``.
     """
     _comprobar_hueco(conn, deca_id)  # antes de leer: no gastar una llamada a OpenRouter
-    anterior, _ = extraccion_de_fotos(conn, deca_id)
+    anterior = extraccion_de_fotos(conn, deca_id)
     avisos: list[str] = []
     comprobar = _comprobar_qr(conn, usuario, comprobar_qr)
     fotos = _preparar(settings, [imagen], avisos)
@@ -631,7 +634,7 @@ def adjuntar_foto_a_borrador(
         _comprobar_repetida(conn, deca_id, fotos[0])
         foto_ids = _insertar_fotos(conn, settings, usuario, fotos, resultados, media_group, deca_id=deca_id)
         avisos += _avisos_lectura(settings, resultados)
-        nueva, _ = extraccion_de_fotos(conn, deca_id)
+        nueva = extraccion_de_fotos(conn, deca_id)
 
         deca, envios, _ = decas.obtener(conn, deca_id)
         humano = editado_por_persona(conn, deca_id)
@@ -653,7 +656,7 @@ def adjuntar_foto_a_borrador(
             if sugerido is not None:
                 cargador_id = sugerido.id
 
-        previas = [EnvioForm.model_validate(e.model_dump(include=set(EnvioForm.model_fields))) for e in envios]
+        previas = [_a_form(e) for e in envios]
         form = DecaForm(
             cargador_id=cargador_id, fecha_transporte=fecha, matricula_tractora=deca.matricula_tractora,
             matricula_semirremolque=deca.matricula_semirremolque,

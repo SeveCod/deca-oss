@@ -42,7 +42,7 @@ borrador ──generar──▶ generado ──▶ en_ruta ──▶ entregado
     │                    │            │
     └──anular──▶ anulado ◀┴────────────┘
                          │
-              modificar ─┴─▶ sustituido   (y una fila nueva en «generado», versión + 1)
+              modificar ─┴─▶ sustituido   (y una fila nueva en el mismo estado, versión + 1)
 ```
 
 - **`borrador`**: editable. Nace de una o varias fotos (una línea de envío por albarán, hasta 5) o a mano.
@@ -60,8 +60,9 @@ borrador ──generar──▶ generado ──▶ en_ruta ──▶ entregado
   PDF y fotos; las filas de `decas` y de `auditoria` se conservan.
 
 Cada cambio de estado deja una fila en `auditoria` con usuario, fecha y datos antes/después. Los cambios de
-fichas (altas, ediciones, bajas, PIN, enlace del cargador, Telegram) también, con `deca_id` NULL y una instantánea
-sin secretos (`auditoria.instantanea_ficha`: ni hash del PIN, ni token del enlace, ni código de Telegram).
+fichas hechos en la web o por Telegram (altas, ediciones, bajas, PIN, enlace del cargador, Telegram) también, con `deca_id` NULL y una instantánea
+sin secretos (`auditoria.instantanea_ficha`: ni hash del PIN, ni token del enlace, ni código de Telegram). Los usuarios que crean `crear-usuario` y `configurar` desde la
+línea de comandos no dejan línea.
 
 ## Fotos y lectura
 
@@ -111,7 +112,7 @@ Al conductor se le enseña el **QR original** del tercero, no uno propio.
 
 ## Superficie pública
 
-Sin sesión solo responden, además de `/login` y los estáticos (`/static/`, `/manifest.webmanifest`, `/sw.js`):
+Sin sesión solo responden, además de `/login`, `/logout` (sin sesión solo borra la cookie) y los estáticos (`/static/`, `/manifest.webmanifest`, `/sw.js`):
 
 | Ruta | Qué es |
 | --- | --- |
@@ -134,10 +135,11 @@ Sin sesión solo responden, además de `/login` y los estáticos (`/static/`, `/
   entró (cookie firmada `deca_dispositivo`); cuando salta, queda en `auditoria` (`login_frenado`) y la
   vigilancia avisa a oficina. Un usuario con Telegram vinculado puede pedir un PIN nuevo con `/pin`.
 - **Roles:** `oficina` (todo) y `conductor` (sus DeCA, captura y escáner).
-- **CSP** `default-src 'self'` en todas las respuestas de la app: ni `<script>` ni `style=` en línea en las
-  plantillas. Los PDF públicos llevan además `Content-Security-Policy: default-src 'none'; sandbox`.
-- **Origen:** todo POST con `Sec-Fetch-Site` u `Origin` de otro origen distinto de `BASE_URL` recibe 403
-  (los subdominios del mismo dominio son *same-site* y `SameSite=Lax` no basta). Exento el webhook.
+- **CSP** `default-src 'self'` en las respuestas de la app (salvo el 403 de otro origen, en texto plano): ni `<script>` ni `style=` en línea en las
+  plantillas. Los PDF públicos que sirve nginx (`deploy/nginx-deca.conf`) llevan además
+  `Content-Security-Policy: default-src 'none'; sandbox`; la app no la pone por sí sola.
+- **Origen:** un POST con `Sec-Fetch-Site` distinto de `same-origin`/`none` recibe 403; sin esa cabecera, uno con un
+  `Origin` distinto de `BASE_URL` (los subdominios del mismo dominio son *same-site* y `SameSite=Lax` no basta). Exento el webhook.
 - **Secretos en la ruta** (webhook, enlace del cargador): la app los tapa en su log de acceso y el vhost de
   ejemplo no los registra.
 - **SSRF** en la importación de terceros (arriba). **URLs públicas** con UUIDv4 (122 bits aleatorios), sin
