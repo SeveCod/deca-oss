@@ -294,3 +294,16 @@ def test_crones_con_bd_sin_migrar_fallan(entorno: Path, caplog: pytest.LogCaptur
     entorno.mkdir(parents=True)
     sqlite3.connect(entorno / "deca.sqlite").close()
     assert cli.main(["vigilar"]) == 1 and "no existe o no está migrada" in caplog.text
+
+
+@pytest.mark.parametrize("puerto", ["0", "99999", "-1"])
+def test_serve_con_puerto_fuera_de_rango_lo_dice(
+    puerto: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Antes uvicorn salía con su código 3 y un traceback de OverflowError (y con 0, en un puerto al azar)."""
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: pytest.fail("no debía arrancar"))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["serve", "--port", puerto])
+    assert e.value.code == 2 and "entre 1 y 65535" in capsys.readouterr().err

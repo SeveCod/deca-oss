@@ -30,6 +30,13 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 
 
+def _puerto(valor: str) -> int:
+    """Tipo de ``--port``: argparse sale con 2 y un mensaje claro en vez del traceback de uvicorn."""
+    if not (valor.isascii() and valor.isdigit() and 1 <= int(valor) <= 65535):
+        raise argparse.ArgumentTypeError(f"«{valor}» no es un puerto: tiene que ser un número entre 1 y 65535")
+    return int(valor)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -263,7 +270,7 @@ def construir_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("serve", help="Arranca la web con uvicorn")
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8010)
+    s.add_argument("--port", type=_puerto, default=8010)
     s.add_argument("--reload", action="store_true", help="Recarga al cambiar el código (solo desarrollo)")
     s.set_defaults(func=_cmd_serve)
 
