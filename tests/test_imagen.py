@@ -97,3 +97,12 @@ def test_qr_lector_ignora_formatos_no_admitidos() -> None:
     buf = io.BytesIO()
     Image.new("RGB", (20, 20), "red").save(buf, format="TIFF")
     assert textos_en_foto(buf.getvalue()) == []
+
+
+def test_png_de_pocos_kb_y_demasiados_pixeles_no_se_decodifica() -> None:
+    """Un PNG blanco de 7000×7000 px pesa unos KB y, decodificado en RGB, ~150 MB: se rechaza antes de cargarlo."""
+    buf = io.BytesIO()
+    Image.new("1", (7000, 7000), 1).save(buf, format="PNG")
+    assert len(buf.getvalue()) < 100_000
+    with pytest.raises(ValueError, match="demasiado grande"):
+        preparar_imagen(buf.getvalue())

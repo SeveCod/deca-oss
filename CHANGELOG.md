@@ -15,6 +15,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ### Corregido
 - Cerrar sesión borra también del móvil las copias de los DeCA de terceros que guarda el service worker.
+- DeCA de terceros: el plazo total de 30 s de la descarga cuenta desde la conexión (un servidor que goteaba las
+  cabeceras lo alargaba sin límite) y el texto del PDF se lee como mucho de 10 páginas y durante 5 s.
+- Fotos: no se decodifica una imagen de más de 40 Mpx (un PNG de pocos KB podía ocupar más de 1,5 GB).
+- `/v/` ya no remite a una versión posterior anulada ni llama «Vigente» a un DeCA entregado.
+- La nota de horas del PDF dice la zona configurada (`ZONA_HORARIA`), no siempre la peninsular.
+- `deploy.sh` copia la BD antes de actualizar el código (también con otro `DATA_DIR`) y, si algo falla después,
+  explica cómo volver a la versión anterior.
 
 ### Tests
 - Guardias de los invariantes de CLAUDE.md que no tenían test (`tests/test_guardias.py`).

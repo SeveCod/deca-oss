@@ -136,8 +136,9 @@ def pdf_archivado(settings: Settings, deca: Deca) -> Path:
     return ruta
 
 
-def verificacion(conn: sqlite3.Connection, uuid_url: str) -> tuple[Deca, int] | None:
-    """El DeCA emitido de esa URL y la última versión viva de su número (None si no existe o es un borrador).
+def verificacion(conn: sqlite3.Connection, uuid_url: str) -> tuple[Deca, Deca] | None:
+    """El DeCA emitido de esa URL y la última versión emitida de su número, que puede ser él mismo (None si no
+    existe o es un borrador). La última hace falta para no presentar como vigente un número que se anuló después.
 
     Es lo único que enseña la página pública de verificación: sin datos de la carga ni de las personas.
     """
@@ -148,9 +149,9 @@ def verificacion(conn: sqlite3.Connection, uuid_url: str) -> tuple[Deca, int] | 
         return None
     deca = Deca.from_row(fila)
     ultima = conn.execute(
-        "SELECT MAX(version) FROM decas WHERE numero = ? AND estado != 'borrador'", (deca.numero,)
-    ).fetchone()[0]
-    return deca, int(ultima)
+        "SELECT * FROM decas WHERE numero = ? AND estado != 'borrador' ORDER BY version DESC LIMIT 1", (deca.numero,)
+    ).fetchone()
+    return deca, Deca.from_row(ultima)
 
 
 _FOTOS_DEL_DECA = "(deca_id = ? OR id IN (SELECT foto_id FROM envios WHERE deca_id = ?))"

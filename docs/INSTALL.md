@@ -220,11 +220,12 @@ GET o HEAD: si la app cae, los conductores no pueden emitir y la inspección no 
 sudo bash /opt/deca/deploy/deploy.sh
 ```
 
-Hace `git pull --ff-only` como usuario `deca`, instala dependencias, copia la BD, migra, reinicia y espera a
-`/healthz`. No toca nginx, cron ni systemd: si cambian los ficheros de `deploy/`, cópialos a mano (pasos 6–8).
-Rutas y usuario se pueden cambiar con `DECA_APP_DIR`, `DECA_USER`, `DECA_BACKUP_DIR` y `DECA_PORT`. La copia
-previa solo se hace si la BD está en `<DECA_APP_DIR>/data/deca.sqlite`: con otro `DATA_DIR`, haz la copia a mano
-(`python -m deca backup`) antes de lanzarlo.
+Copia la BD (con el código aún instalado, en la ruta que diga la configuración, también con otro `DATA_DIR`) y
+solo entonces hace `git pull --ff-only` como usuario `deca`, instala dependencias, migra, reinicia y espera a
+`/healthz`. Si la copia falla, no cambia nada; si algo falla después del pull, imprime los comandos para volver a
+la versión anterior (no los ejecuta). No toca nginx, cron ni systemd: si cambian los ficheros de `deploy/`,
+cópialos a mano (pasos 6–8). Rutas y usuario se pueden cambiar con `DECA_APP_DIR`, `DECA_USER`,
+`DECA_BACKUP_DIR` y `DECA_PORT`.
 
 ## Bot de Telegram (opcional)
 
