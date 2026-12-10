@@ -347,7 +347,7 @@ Revisión antes del PR (advisor) y arreglos:
   (test con mutación).
 - Los merges #13 y #14 hechos con `gh` llevan el email personal como autor (6 merges con él, no 4).
 
-Medido al cerrar: 1018 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada; simulacro de
+Medido al cerrar: 1019 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada; simulacro de
 `deploy.sh` (layouts nuevo y anterior + migración) y `docker compose up` sin configurar (app healthy, `tareas`
 hace tarea diaria y copia, un solo aviso de `DECA_CONFIG`). No verificado: systemd real, el 413 contra un uvicorn
 de verdad, B5b contra fichas reales.
