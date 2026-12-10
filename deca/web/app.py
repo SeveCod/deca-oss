@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import logging
 import re
+import sqlite3
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -135,6 +138,31 @@ def create_app(settings: Settings) -> FastAPI:
     async def _dominio(request: Request, exc: decas.DecaError) -> Response:
         log.warning("Error de dominio no capturado en %s: %s", request.url.path, exc)
         return _error(request, 409, "No se pudo completar", str(exc))
+
+    @app.exception_handler(RequestValidationError)
+    async def _peticion_mal_formada(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path.startswith("/api/"):  # la API sigue respondiendo JSON
+            return await request_validation_exception_handler(request, exc)
+        if any(e.get("loc", [None])[0] == "path" for e in exc.errors()):  # /decas/abc: ese recurso no existe
+            return _error(request, 404, "No encontrado", "Lo que buscas no existe o no tienes acceso.")
+        return _error(request, 422, "Datos incompletos", "Faltan datos en el formulario o no son válidos.")
+
+    @app.exception_handler(OSError)
+    @app.exception_handler(sqlite3.Error)
+    async def _disco_o_bd(request: Request, exc: Exception) -> Response:
+        log.error("Fallo de disco o de BD en %s", request.url.path, exc_info=exc)
+        return _error(request, 503, "No se pudo completar",
+                      "Fallo de disco o base de datos ocupada. No se ha guardado ni emitido nada: vuelve a intentarlo"
+                      " en un momento y, si se repite, avisa a quien mantiene la app.")
+
+    @app.exception_handler(Exception)
+    async def _inesperado(request: Request, exc: Exception) -> Response:
+        log.error("Error inesperado en %s", request.url.path, exc_info=exc)
+        resp = _error(request, 500, "Error interno",
+                      "Algo ha fallado en la app. Si estabas guardando o emitiendo, comprueba el resultado antes de"
+                      " repetirlo.")
+        resp.headers.setdefault("Content-Security-Policy", CSP)  # corre fuera del middleware que la pone
+        return resp
 
     log.info("App DeCA lista (data_dir=%s, empresa_completa=%s, telegram=%s)", settings.data_dir,
              settings.empresa_completa, settings.telegram_activo)
