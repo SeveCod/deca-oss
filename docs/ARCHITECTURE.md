@@ -6,10 +6,10 @@ para un servidor pequeño y una empresa transportista: pocos cientos de DeCA al 
 ## Capas
 
 De abajo arriba; cada una solo importa de las inferiores, con una excepción: `deca/extraccion/` es
-infraestructura sin dominio (solo importa `config`) y la usa `deca/services/`.
+infraestructura sin dominio (solo importa `config` y `numeros`) y la usa `deca/services/`.
 
-1. **`deca/config.py`** (`Settings`, pydantic-settings) y **`deca/tiempo.py`**: UTC en la BD con sufijo `Z`;
-   `ZONA_HORARIA` solo al presentar.
+1. **`deca/config.py`** (`Settings`, pydantic-settings), **`deca/tiempo.py`** (UTC en la BD con sufijo `Z`;
+   `ZONA_HORARIA` solo al presentar) y **`deca/numeros.py`** (números a la española: «24.500,5»).
 2. **`deca/db.py` + `deca/schema.sql`**: `sqlite3` de la biblioteca estándar, sin ORM. Migraciones por
    `PRAGMA user_version`: una BD nueva se crea con `schema.sql` completo; una existente aplica en orden las
    entradas de `MIGRACIONES`. La tabla `auditoria` es *append-only* por triggers. `deca/models.py`: modelos
@@ -24,7 +24,7 @@ infraestructura sin dominio (solo importa `config`) y la usa `deca/services/`.
    - `terceros.py` + `validacion_terceros.py`: DeCA emitidos por otros.
    - `exportacion.py`: `GET /api/viajes`.
    - `tareas.py`: tarea diaria, purga y copias. `vigilancia.py`: alertas de la lectura.
-4. **`deca/extraccion/`**: infraestructura sin dominio (solo importa `config`). `imagen.preparar_imagen`
+4. **`deca/extraccion/`**: infraestructura sin dominio (solo importa `config` y `numeros`). `imagen.preparar_imagen`
    reduce la foto (≤ 2000 px, JPEG) → `openrouter.extraer_campos` pide un JSON con esquema estricto y
    `provider.zdr = true` (sin clave no hay red; un error devuelve un resultado vacío con el motivo) →
    `fusion.fusionar` combina las lecturas de varias fotos para los datos comunes del DeCA (cargador, fecha).

@@ -10,6 +10,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
 
 ### Cambiado
+- Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
+  el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).
 - Cadena de suministro: la imagen base de Docker va fijada por digest y `requirements.txt` lleva los hashes de
   cada paquete (`uv export --no-dev --no-emit-project`, ya sin `--no-hashes`): pip rechaza un paquete distinto
   del probado. Dependabot actualiza los dos.

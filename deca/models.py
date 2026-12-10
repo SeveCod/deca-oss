@@ -17,6 +17,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, field_validator
 
+from deca.numeros import con_punto_decimal
+
 Rol = Literal["oficina", "conductor"]
 TipoVehiculo = Literal["tractora", "semirremolque", "rigido"]
 EstadoDeca = Literal["borrador", "generado", "en_ruta", "entregado", "sustituido", "anulado"]
@@ -25,8 +27,6 @@ EstadoDeca = Literal["borrador", "generado", "en_ruta", "entregado", "sustituido
 TAMANO_MAX_PDF = 5 * 1024 * 1024
 
 _SEPARADORES = re.compile(r"[\s\-.]+")
-# Punto de miles (convención española, la misma que ``openrouter.normalizar_peso``): «24.500» son 24500
-_MILES_PUNTO = re.compile(r"^\d{1,3}(\.\d{3})+$")
 
 
 def normalizar_matricula(valor: str | None) -> str:
@@ -68,15 +68,8 @@ def nif_espanol_valido(v: str) -> bool:
 _NO_ALFANUM = re.compile(r"[^A-Z0-9 ]+")
 
 
-def peso_de_formulario(texto: str) -> str:
-    """Peso escrito en un formulario como número con punto decimal: «24.500,5» → «24500.5», «24.500» → «24500»
-    (punto de miles solo en grupos de tres cifras), «24500.5» igual. No valida que sea un número."""
-    t = texto.strip()
-    if "," in t:
-        return t.replace(".", "").replace(",", ".")
-    if _MILES_PUNTO.match(t):
-        return t.replace(".", "")
-    return t
+# Peso escrito en un formulario como número con punto decimal (la misma convención que la lectura de fotos)
+peso_de_formulario = con_punto_decimal
 
 
 def normalizar_nombre(texto: str) -> str:
