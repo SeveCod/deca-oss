@@ -26,8 +26,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - `vigilar`, `telegram-cola` y `releer-tercero` ya no crean una BD vacía si `DATA_DIR` apunta mal: salen con
   error y dicen que la BD no existe o no está migrada (antes fallaban con «no such table»).
 - Errores de la web con página propia, en castellano y con la CSP de la app: un fallo de disco o la BD ocupada
-  dan 503 («no se ha guardado ni emitido nada»), un error inesperado 500, y un id no numérico en la ruta (404) o
-  un formulario incompleto (422) ya no devuelven el JSON de FastAPI en inglés. La API sigue respondiendo JSON.
+  dan 503, un error inesperado 500, y un id no numérico en la ruta (404) o
+  un formulario incompleto (422) ya no devuelven el JSON de FastAPI en inglés. Bajo `/api/` los errores son
+  JSON (`ok`, `motivo`).
 - La unidad systemd de ejemplo (`deploy/deca.service`) arranca con `python -m deca serve`: una configuración
   mala deja una línea en el journal en vez del traceback de pydantic, y `FORWARDED_ALLOW_IPS` sale del `.env`
   como con Docker. Al actualizar, copia la unidad nueva y haz `systemctl daemon-reload`.

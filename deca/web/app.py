@@ -17,7 +17,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -125,6 +125,8 @@ def _otro_origen(request: Request, base_url: str) -> bool:
 
 
 def _error(request: Request, status: int, titulo: str, texto: str) -> Response:
+    if request.url.path.startswith("/api/"):  # la API responde JSON, con la forma de sus propios errores
+        return JSONResponse({"ok": False, "motivo": texto}, status_code=status)
     return deps.render(
         request, "error.html", {"titulo": titulo, "texto": texto}, status_code=status,
         usuario=getattr(request.state, "usuario", None),
@@ -198,8 +200,8 @@ def create_app(settings: Settings) -> FastAPI:
     async def _disco_o_bd(request: Request, exc: Exception) -> Response:
         log.error("Fallo de disco o de BD en %s", request.url.path, exc_info=exc)
         return _error(request, 503, "No se pudo completar",
-                      "Fallo de disco o base de datos ocupada. No se ha guardado ni emitido nada: vuelve a intentarlo"
-                      " en un momento y, si se repite, avisa a quien mantiene la app.")
+                      "Fallo de disco o base de datos ocupada. Si estabas guardando o emitiendo, comprueba el resultado"
+                      " antes de repetirlo; si vuelve a pasar, avisa a quien mantiene la app.")
 
     @app.exception_handler(Exception)
     async def _inesperado(request: Request, exc: Exception) -> Response:
