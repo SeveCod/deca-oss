@@ -10,6 +10,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
 
 ### Cambiado
+- La CI ejecuta también los tests e2e en Chromium (Playwright fijado); un test saltado cuenta como fallo.
 - Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
   el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).
 - Cadena de suministro: la imagen base de Docker va fijada por digest y `requirements.txt` lleva los hashes de
