@@ -26,6 +26,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - `releer-tercero --id A B …` sigue con el resto si uno falla (purgado, inexistente, sin PDF) y sale con 1.
 
 ### Corregido
+- Dos mensajes engañosos: importar un DeCA de tercero con un fichero que no es una foto ya no dice «no encuentro
+  un QR, acércate», sino que no es una foto; y desvincular el Telegram de un usuario que no lo tenía ya no dice
+  que lo ha desvinculado (ni deja una entrada en la auditoría).
 - `deploy.sh` hacía la copia previa de la BD solo si se lanzaba desde `/opt/deca`: con el `DATA_DIR` por defecto
   (relativo) desde otro directorio desplegaba sin copia.
 - Un QR o una URL de DeCA ajeno malformados (IPv6 rota, puerto no numérico, caracteres de control, nombre IDNA inválido, redirección rota) daban un error 500 al
