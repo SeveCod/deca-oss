@@ -367,3 +367,17 @@ def test_peso_absurdo_no_genera(deca_generado: Callable[..., Deca], peso: float)
     envio = EnvioForm(origen="Vigo", destino="Vigo", naturaleza="Maíz", peso_kg=peso)
     with pytest.raises(decas.ValidacionError, match=r"1\.000 t"):
         deca_generado(envios=[envio])
+
+
+def test_conductor_tiene_que_tener_rol_de_conductor(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario, hacer_form: Callable[..., DecaForm],
+    deca_generado: Callable[..., Deca],
+) -> None:
+    """La interfaz solo ofrece conductores, pero el servicio aceptaba a oficina por un POST a mano."""
+    with pytest.raises(decas.ValidacionError, match="no es conductor"):
+        decas.crear_borrador(conn, hacer_form(conductor_id=usuario_oficina.id), usuario_oficina, settings)
+    d = deca_generado()
+    with pytest.raises(decas.ValidacionError, match="no es conductor"):
+        decas.modificar(conn, settings, d.id, hacer_form(conductor_id=usuario_oficina.id), "Cambio", usuario_oficina)
+    with pytest.raises(decas.ValidacionError, match="no existe"):
+        decas.modificar(conn, settings, d.id, hacer_form(conductor_id=9999), "Cambio", usuario_oficina)

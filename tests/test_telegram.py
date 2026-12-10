@@ -391,9 +391,11 @@ def test_recortar_caption() -> None:
 def test_destinatarios_sin_duplicados(
     conn: sqlite3.Connection, settings: Settings, deca_generado: Callable[..., Deca], oficina: Usuario,
 ) -> None:
-    """Un usuario de oficina asignado como conductor no recibe dos veces."""
+    """Un usuario de oficina asignado como conductor no recibe dos veces (DeCA anteriores a exigir el rol)."""
     fichas.vincular_telegram(conn, oficina.id, CHAT_OFICINA)
-    d = deca_generado(conductor_id=oficina.id)
+    d = deca_generado()
+    conn.execute("UPDATE decas SET conductor_id = ? WHERE id = ?", (oficina.id, d.id))
+    d = decas.obtener(conn, d.id)[0]
     assert notificaciones.destinatarios(conn, settings, d.conductor_id) == [(oficina.id, CHAT_OFICINA)]
 
 

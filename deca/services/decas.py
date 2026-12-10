@@ -435,8 +435,12 @@ def _exigir_fichas(conn: sqlite3.Connection, cargador_id: int | None, conductor_
     errores = []
     if cargador_id is not None and not conn.execute("SELECT 1 FROM cargadores WHERE id = ?", (cargador_id,)).fetchone():
         errores.append("El cargador elegido no existe")
-    if conductor_id is not None and not conn.execute("SELECT 1 FROM usuarios WHERE id = ?", (conductor_id,)).fetchone():
-        errores.append("El conductor elegido no existe")
+    if conductor_id is not None:
+        fila = conn.execute("SELECT rol FROM usuarios WHERE id = ?", (conductor_id,)).fetchone()
+        if fila is None:
+            errores.append("El conductor elegido no existe")
+        elif fila["rol"] != "conductor":
+            errores.append("El usuario elegido no es conductor")
     if errores:
         raise ValidacionError(errores)
 
@@ -798,6 +802,7 @@ def modificar(
             antes = instantanea(conn, deca_id)
             razon, nif, domicilio = _transportista(settings)
             ahora = iso_utc(ahora_utc())
+            _exigir_fichas(conn, form.cargador_id, form.conductor_id)
             conductor_id = form.conductor_id if form.conductor_id is not None else anterior.conductor_id
             uid = str(uuid.uuid4())
             cur = conn.execute(
