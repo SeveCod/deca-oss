@@ -10,7 +10,8 @@ Group=deca
 WorkingDirectory=/opt/deca
 EnvironmentFile=/opt/deca/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/deca/.venv/bin/python -m uvicorn deca.web.app:app --host 127.0.0.1 --port 8010 --proxy-headers --forwarded-allow-ips 127.0.0.1
+# Por la CLI: con una configuración mala deja una línea clara en el journal; las IP del proxy, de FORWARDED_ALLOW_IPS
+ExecStart=/opt/deca/.venv/bin/python -m deca serve --host 127.0.0.1 --port 8010
 Restart=always
 RestartSec=5s
 # 0027: fotos, archivo y copias de terceros no son legibles por otros usuarios de la máquina.
@@ -18,7 +19,7 @@ RestartSec=5s
 # de la ruta hasta data/public se preparan a mano con 711/755 (docs/INSTALL.md).
 UMask=0027
 # Endurecimiento (no verificado en esta copia del repo con un systemd real: comprueba que arranca tras copiarla).
-# La app solo escribe en /opt/deca (data, logs); el sistema y /home quedan de solo lectura para ella.
+# La app solo escribe en /opt/deca (data, logs); el sistema queda de solo lectura y /home inaccesible para ella.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

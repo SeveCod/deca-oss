@@ -23,9 +23,9 @@ fi
 como_app() { sudo -u "$USUARIO" bash -c "cd '$APP' && $1"; }
 
 # Antes de tocar el código: si la copia falla, no ha cambiado nada. La ruta de la BD sale de la configuración
-# (DATA_DIR puede no ser $APP/data)
+# (DATA_DIR puede no ser $APP/data), absoluta: el guion puede lanzarse desde cualquier directorio
 echo "[deploy] copia de la BD"
-BD=$(como_app "'$VENV/bin/python' -c 'from deca.config import Settings; print(Settings().db_path)'")
+BD=$(como_app "'$VENV/bin/python' -c 'from deca.config import Settings; print(Settings().db_path.resolve())'")
 if [[ -f "$BD" ]]; then
     install -d -o "$USUARIO" -g "$USUARIO" -m 700 "$BACKUPS"
     como_app "'$VENV/bin/python' -m deca backup --destino '$BACKUPS'" \

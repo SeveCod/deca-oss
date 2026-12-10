@@ -5,6 +5,8 @@ Las fixtures de la capa web (TestClient, login) viven en un fichero aparte del a
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -13,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from deca.config import Settings
 from deca.db import connect, migrate
@@ -21,9 +24,25 @@ from deca.services import decas, fichas
 from deca.tiempo import a_madrid
 
 NIF_TRANSPORTISTA = "B27000000"
-DOMICILIO_TRANSPORTISTA = "Rúa do Porto 1, 36202 Vigo (Pontevedra)"
+DOMICILIO_TRANSPORTISTA = "Calle Ejemplo 1, 36000 Vigo (Pontevedra)"
 # ``ALBARAN_DECA_PAPEL_REGEX`` de los tests de esa regla: un cargador ficticio que emite su propio DeCA, con tres
 # series de albarán (GPX, GPY, GPZ) y un segundo QR, un XML ``<alb alb="GPX/…">`` con el nº del albarán
+# Clave falsa de OpenRouter: la red la intercepta respx en los tests que leen fotos
+OPENROUTER_FALSO = {"openrouter_api_key": "sk-or-prueba", "openrouter_base_url": "https://openrouter.test/api/v1"}
+
+
+def sobre_openrouter(contenido: dict[str, Any]) -> dict[str, Any]:
+    """Respuesta de chat completions de OpenRouter con ``contenido`` como JSON del mensaje."""
+    return {"choices": [{"message": {"content": json.dumps(contenido)}}], "usage": {"total_tokens": 900}}
+
+
+def jpeg() -> bytes:
+    """Foto de albarán mínima (gris liso 800×600) para las subidas de los tests."""
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 600), (230, 230, 230)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
 REGEX_DECA_PAPEL = r"^\s*GP[XYZ]\s*/\s*\d|<alb\s+alb="
 
 
@@ -100,7 +119,7 @@ def usuario_conductor(conn: sqlite3.Connection) -> Usuario:
 @pytest.fixture
 def cargador(conn: sqlite3.Connection) -> Cargador:
     return fichas.crear_cargador(
-        conn, razon_social="Conservas del Atlántico S.A.", nif="A36111111",
+        conn, razon_social="Conservas Ejemplo S.A.", nif="A00000011",
         domicilio="Avenida de Beiramar 20, 36202 Vigo", email="trafico@conservas.test",
     )
 

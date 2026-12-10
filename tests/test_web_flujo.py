@@ -3,8 +3,6 @@ PDF público, transiciones, errores de validación, modificar y fallo de la lect
 
 from __future__ import annotations
 
-import io
-import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -14,15 +12,16 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from conftest import sobre_openrouter
 from conftest_web import client, login  # noqa: F401  (fixtures)
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from deca.config import Settings
 from deca.models import Cargador, Deca, Usuario, Vehiculo
 from deca.services import decas
 from deca.tiempo import ahora_utc, iso_utc
 from deca.web.routes_decas import hoy_madrid
+from tests.conftest import OPENROUTER_FALSO, jpeg
 
 URL_OPENROUTER = "https://openrouter.test/api/v1/chat/completions"
 
@@ -30,16 +29,7 @@ URL_OPENROUTER = "https://openrouter.test/api/v1/chat/completions"
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
     """Los ajustes de dominio más una clave de OpenRouter falsa (la red la intercepta respx)."""
-    return settings.model_copy(update={
-        "openrouter_api_key": "sk-or-prueba",
-        "openrouter_base_url": "https://openrouter.test/api/v1",
-    })
-
-
-def _jpeg() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (800, 600), (230, 230, 230)).save(buf, format="JPEG")
-    return buf.getvalue()
+    return settings.model_copy(update=OPENROUTER_FALSO)
 
 
 def _respuesta_modelo(fecha: str) -> dict[str, Any]:
@@ -48,11 +38,11 @@ def _respuesta_modelo(fecha: str) -> dict[str, Any]:
         "destino": {"valor": "Polígono A Granxa, O Porriño", "confianza": "media"},
         "naturaleza": {"valor": "Bobinas de acero", "confianza": "alta"},
         "peso_kg": {"valor": "24500", "confianza": "baja"},
-        "cargador_texto": {"valor": "CONSERVAS DEL ATLANTICO, SA", "confianza": "media"},
+        "cargador_texto": {"valor": "CONSERVAS EJEMPLO, SA", "confianza": "media"},
         "fecha": {"valor": fecha, "confianza": "alta"},
         "notas": None,
     }
-    return {"choices": [{"message": {"content": json.dumps(campos)}}], "usage": {"total_tokens": 900}}
+    return sobre_openrouter(campos)
 
 
 def _form(cargador_id: int | str, fecha: str, **extra: Any) -> dict[str, Any]:
@@ -136,7 +126,7 @@ def test_flujo_completo_conductor_con_foto(
 
     with respx.mock(assert_all_called=True) as mock:
         ruta = mock.post(URL_OPENROUTER).mock(return_value=httpx.Response(200, json=_respuesta_modelo(hoy)))
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     assert ruta.call_count == 1
     assert r.status_code == 303 and r.headers["location"].endswith("/editar")
     deca_id = _id_de(r.headers["location"])
@@ -234,7 +224,7 @@ def test_fallo_openrouter_crea_borrador(
     c = login("pablo", "5678")
     with respx.mock() as mock:
         mock.post(URL_OPENROUTER).mock(return_value=httpx.Response(500, json={"error": "boom"}))
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("a.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("a.jpg", jpeg(), "image/jpeg"))])
     assert r.status_code == 303
     deca_id = _id_de(r.headers["location"])
     r = c.get(f"/decas/{deca_id}/editar")
@@ -250,7 +240,7 @@ def test_foto_sin_clave_se_adjunta_sin_lectura(
     c.app.state.settings = settings.model_copy(update={"openrouter_api_key": ""})
     assert "no está configurada" in c.get("/decas/nuevo").text
     with respx.mock(assert_all_mocked=True) as mock:
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("a.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("a.jpg", jpeg(), "image/jpeg"))])
         assert not mock.calls
     deca_id = _id_de(r.headers["location"])
     r = c.get(f"/decas/{deca_id}/editar")
@@ -302,7 +292,7 @@ def test_subida_web_guarda_el_original_sin_reducir_solo_si_la_medicion_esta_acti
 ) -> None:
     c = login("pablo", "5678")
     c.app.state.settings = settings.model_copy(update={"openrouter_api_key": "", "originales_max": 3})
-    original = _jpeg()
+    original = jpeg()
     r = c.post("/decas/nuevo/foto", files=[("fotos", ("a.jpg", original, "image/jpeg"))])
     assert r.status_code == 303
     guardadas = list(settings.originales_dir.glob("*.img"))

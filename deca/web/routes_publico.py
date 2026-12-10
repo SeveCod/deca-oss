@@ -1,6 +1,7 @@
 """Rutas públicas sin sesión: PDF del DeCA, QR, ejemplar del cargador (``/c/<token>``), healthz y PWA.
 
-En producción nginx sirve ``/d/`` directamente desde ``data/public/``; esta ruta es el fallback de dev.
+Con el vhost de ejemplo nginx sirve ``/d/`` directamente desde ``data/public/``; esta ruta es el respaldo: responde las
+URL retiradas (410/404) y sirve ``/d/`` si el proxy no lo hace.
 """
 
 from __future__ import annotations
@@ -17,8 +18,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 
 from deca import db
 from deca.config import Settings
+from deca.models import TAMANO_MAX_PDF
 from deca.services import decas, fichas, publicacion, qr
-from deca.web.deps import get_conn, get_settings, render
+from deca.web.deps import get_conn, get_settings, id_o_none, render
 
 log = logging.getLogger("deca.web")
 router = APIRouter()
@@ -91,9 +93,6 @@ def qr_publico(
     )
 
 
-MAX_PDF_COMPROBAR = 5 * 1024 * 1024  # el PDF del DeCA no pasa de 5 MB: más no puede ser el nuestro
-
-
 def _verificar(request: Request, conn: sqlite3.Connection, fichero: str, coincide: bool | None) -> Response:
     uid = fichero if _UUID4.match(fichero) else None
     encontrado = decas.verificacion(conn, uid) if uid else None
@@ -117,10 +116,10 @@ async def comprobar_pdf(
     request: Request, uuid: str, pdf: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_conn),
 ) -> Response:
     """¿Este PDF es byte a byte el que se emitió? Compara su SHA-256 con el guardado al generarlo."""
-    contenido = await pdf.read(MAX_PDF_COMPROBAR + 1)
+    contenido = await pdf.read(TAMANO_MAX_PDF + 1)
     encontrado = decas.verificacion(conn, uuid) if _UUID4.match(uuid) else None
     coincide = None if encontrado is None else (
-        len(contenido) <= MAX_PDF_COMPROBAR and hashlib.sha256(contenido).hexdigest() == encontrado[0].hash_pdf)
+        len(contenido) <= TAMANO_MAX_PDF and hashlib.sha256(contenido).hexdigest() == encontrado[0].hash_pdf)
     return _verificar(request, conn, uuid, coincide)
 
 
@@ -144,10 +143,10 @@ def ejemplar_cargador_pdf(
     conn: sqlite3.Connection = Depends(get_conn), settings: Settings = Depends(get_settings),
 ) -> Response:
     cargador = fichas.cargador_por_enlace(conn, token)
-    deca_id = fichero.removesuffix(".pdf")
-    if cargador is None or not fichero.endswith(".pdf") or not deca_id.isdigit():
+    deca_id = id_o_none(fichero.removesuffix(".pdf"))
+    if cargador is None or not fichero.endswith(".pdf") or deca_id is None:
         return _no_encontrado()
-    encontrado = decas.pdf_de_cargador(conn, settings, cargador.id, int(deca_id))
+    encontrado = decas.pdf_de_cargador(conn, settings, cargador.id, deca_id)
     if encontrado is None:
         return _no_encontrado()
     deca, ruta = encontrado
@@ -166,7 +165,7 @@ def healthz(settings: Settings = Depends(get_settings)) -> JSONResponse:
     try:
         with closing(db.connect(settings)) as conn:
             conn.execute("SELECT 1 FROM usuarios LIMIT 1").fetchall()
-    except sqlite3.Error as e:
+    except (sqlite3.Error, OSError) as e:  # BD dañada o carpeta de datos inaccesible
         log.error("healthz: la BD no responde: %s", e)
         return JSONResponse({"ok": False}, status_code=503)
     return JSONResponse({"ok": True})

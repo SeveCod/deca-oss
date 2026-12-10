@@ -34,7 +34,7 @@ CREATE TABLE envios (
   foto_id INTEGER REFERENCES fotos(id));
 CREATE TABLE decas (id INTEGER PRIMARY KEY);  -- reducida: la migración v12 le añade columnas
 INSERT INTO cargadores (razon_social, nif, domicilio, creado_en)
-  VALUES ('Piensos del Norte S.A.', 'A36000001', 'Fontelo', '2026-09-01T00:00:00Z');
+  VALUES ('Piensos Ejemplo S.A.', 'A00000001', 'Fontelo', '2026-09-01T00:00:00Z');
 INSERT INTO vehiculos (matricula, tipo, creado_en) VALUES ('1111CCC', 'tractora', '2026-09-01T00:00:00Z');
 PRAGMA user_version = 1;
 """
@@ -86,11 +86,11 @@ def test_bd_nueva_queda_en_version_actual(conn: sqlite3.Connection) -> None:
 
 def test_vehiculo_con_defaults(conn: sqlite3.Connection, cargador: Cargador) -> None:
     v = fichas.crear_vehiculo(conn, matricula="2222-bbb", tipo="tractora", cargador_defecto_id=cargador.id,
-                              destino_defecto="  PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra) ")
+                              destino_defecto="  PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra) ")
     leido = fichas.obtener_vehiculo_por_matricula(conn, "2222 BBB")
     assert leido is not None and leido.id == v.id
     assert leido.cargador_defecto_id == cargador.id
-    assert leido.destino_defecto == "PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)"
+    assert leido.destino_defecto == "PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)"
 
     # Editar: quitar el cargador y el destino
     v2 = fichas.actualizar_vehiculo(conn, v.id, quitar_cargador_defecto=True, destino_defecto="")

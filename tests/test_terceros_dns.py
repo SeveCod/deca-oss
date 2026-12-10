@@ -132,3 +132,23 @@ def test_cabeceras_goteadas_se_cortan_por_el_plazo_total(monkeypatch: pytest.Mon
     with pytest.raises(terceros.DescargaFallida, match="tiempo agotado"):
         terceros.descargar_pdf("https://pdf.ejemplo.com/x.pdf", settings)
     assert time.monotonic() - inicio < 1.5
+
+
+def test_el_plazo_total_acota_tambien_la_conexion(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Varias IP que no contestan: cada intento espera ``IMPORTACION_TIMEOUT_S``, pero entre todos no pasan
+    del plazo total de la descarga."""
+    esperas: list[float] = []
+
+    def no_contesta(self: object, host: str, port: int, timeout: float | None = None, *a: object) -> None:
+        esperas.append(timeout or 0)
+        time.sleep(timeout or 0)
+        raise httpcore.ConnectTimeout(host)
+
+    monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", no_contesta)
+    backend = terceros._BackendFijado()
+    backend.fijar("pdf.ejemplo.com", ["93.184.216.1", "93.184.216.2", "93.184.216.3"])
+    backend.limite = time.monotonic() + 0.3
+    inicio = time.monotonic()
+    with pytest.raises(httpcore.ConnectTimeout):
+        backend.connect_tcp("pdf.ejemplo.com", 443, timeout=0.25)
+    assert time.monotonic() - inicio < 0.45, esperas

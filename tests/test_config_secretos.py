@@ -95,3 +95,11 @@ def test_escritura_atomica_no_deja_temporales_si_falla(tmp_path: Path, monkeypat
     with pytest.raises(OSError):
         config.escribir_privado(tmp_path / "deca.env", "SECRETO=1\n")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("token, secreto, activo", [
+    ("1:token", "s" * 32, True), ("", "s" * 32, False), ("1:token", "", False), ("1:token", "   ", False),
+])
+def test_el_bot_necesita_token_y_secreto(token: str, secreto: str, activo: bool) -> None:
+    s = Settings(_env_file=None, telegram_bot_token=token, telegram_webhook_secret=secreto)
+    assert s.telegram_activo is activo

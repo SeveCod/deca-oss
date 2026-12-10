@@ -1,6 +1,6 @@
 """DeCA emitidos por terceros: importar el PDF de la URL de su QR, validarlo, guardar copia.
 
-La empresa no los genera: conserva la copia 13 meses (Resolución 2º.4, Orden art. 9) y se los enseña al
+La empresa no los genera: conserva la copia ``MESES_RETENCION`` meses (Resolución 2º.4, Orden art. 9) y se los enseña al
 conductor. El PDF del tercero nunca se modifica ni se regenera; si tiene errores, oficina pide la
 corrección al emisor y se importa su nueva versión. Los datos son lo leído del texto del PDF.
 """
@@ -52,11 +52,19 @@ def _direcciones(host: str) -> list[str]:
     return [str(info[4][0]) for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
 
 
+URL_NO_VALIDA = "La URL del DeCA no es válida."
+
+
 def comprobar_url(url: str) -> list[str]:
     """Solo ``https://`` (Resolución 3º.1) y hosts públicos: la URL viene de un QR ajeno y el servidor no
     debe poder usarse para leer servicios internos (127.0.0.1, una VPN, metadatos…). Devuelve las IP
     validadas: la descarga se conecta a ellas (``_BackendFijado``), no a lo que resuelva el DNS después."""
-    partes = urlsplit(url.strip())
+    try:
+        partes = urlsplit(url.strip())
+        partes.port  # noqa: B018 — un puerto no numérico solo falla al leerlo
+        httpx.URL(url.strip()).host  # noqa: B018 — httpx es más estricto (caracteres de control, IDNA)
+    except (ValueError, httpx.InvalidURL):
+        raise DescargaFallida(URL_NO_VALIDA) from None
     if partes.scheme != "https" or not partes.hostname:
         raise DescargaFallida("La URL del DeCA no es https:// (la Resolución exige HTTPS).")
     try:
@@ -140,6 +148,11 @@ class _BackendFijado(httpcore.SyncBackend):
             raise httpcore.ConnectError(f"{host} no tiene IP validada")
         error: Exception | None = None
         for ip in ips:  # varias IP validadas: si una no tiene ruta (IPv6 en Docker…), la siguiente
+            if self.limite is not None:  # el plazo total cuenta también los intentos de conexión
+                queda = self.limite - monotonic()
+                if queda <= 0:
+                    raise httpcore.ConnectTimeout(f"{host}: plazo total agotado al conectar")
+                timeout = queda if timeout is None else min(timeout, queda)
             try:
                 stream = super().connect_tcp(ip, port, timeout, local_address, socket_options)
                 return stream if self.limite is None else _StreamConPlazo(stream, self.limite)
@@ -180,11 +193,15 @@ def descargar_pdf(url: str, settings: Settings) -> Descarga:
     with http:
         actual = url.strip()
         for _ in range(MAX_REDIRECCIONES + 1):
-            backend.fijar(_clave_host(actual), comprobar_url(actual))  # cada salto, validado y fijado
+            ips = comprobar_url(actual)  # cada salto, validado (antes de que httpx lo analice) y fijado
+            backend.fijar(_clave_host(actual), ips)
             try:
                 with http.stream("GET", actual, follow_redirects=False, timeout=timeout) as r:
                     if r.is_redirect and "location" in r.headers:
-                        actual = urljoin(actual, r.headers["location"])
+                        try:
+                            actual = urljoin(actual, r.headers["location"])
+                        except ValueError:
+                            raise DescargaFallida(URL_NO_VALIDA) from None
                         redirecciones.append(actual)
                         continue
                     if r.status_code != 200:

@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -144,6 +145,32 @@ def test_purga_a_13_meses_solo_finalizados(
         assert (settings.data_dir / str(d.ruta_pdf)).exists()
         assert decas.obtener(conn, d.id)[1]
     assert tarea_diaria(conn, settings, AHORA)["purgados"] == 0
+
+
+def test_purga_con_fichero_que_no_se_puede_borrar_se_reintenta(
+    conn: sqlite3.Connection, settings: Settings, deca_generado: Callable[..., Deca],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Si el PDF no se puede borrar (permisos, disco), la fila sigue apuntándolo y la purga lo reintenta:
+    nunca queda un PDF con datos personales en disco que ninguna fila referencia."""
+    viejo = _entregado_hace(conn, deca_generado, AHORA - restar_meses(AHORA, 13) + timedelta(days=1))
+    pdf = settings.data_dir / str(viejo.ruta_pdf)
+    unlink = Path.unlink
+
+    def falla(self: Path, missing_ok: bool = False) -> None:
+        if self == pdf:
+            raise PermissionError("sin permiso")
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", falla)
+    with pytest.raises(PermissionError):
+        tarea_diaria(conn, settings, AHORA)
+    assert pdf.exists()
+    assert conn.execute("SELECT ruta_pdf FROM decas WHERE id = ?", (viejo.id,)).fetchone()[0] == viejo.ruta_pdf
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert tarea_diaria(conn, settings, AHORA)["purgados"] == 1
+    assert not pdf.exists()
 
 
 def test_purga_conserva_foto_compartida_con_version_viva(
@@ -291,3 +318,30 @@ def test_tarea_diaria_purga_los_originales_de_medicion_a_los_14_dias(
     os.utime(reciente, (ahora.timestamp() - 13 * 86400,) * 2)
     assert tarea_diaria(conn, settings, ahora)["originales_purgados"] == 1
     assert not vieja.exists() and reciente.exists()
+
+
+def test_backup_fallido_no_deja_una_copia_vacia(settings: Settings, tmp_path: Path) -> None:
+    """Con la BD dañada la copia falla: no debe quedar un fichero de 0 bytes con nombre de copia válida (el bucle
+    de Docker lo reintenta cada minuto y alguien podría restaurarlo)."""
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.db_path.write_bytes(b"esto no es una base de datos SQLite" * 100)
+    destino = tmp_path / "copias"
+    with pytest.raises(sqlite3.DatabaseError):
+        backup_sqlite(settings, destino)
+    assert list(destino.iterdir()) == []
+
+
+def test_los_borradores_no_se_purgan_solos(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario, hacer_form: Callable[..., DecaForm],
+) -> None:
+    """LEGAL.md: un borrador no es un DeCA emitido; la purga por retención no lo toca, por viejo que sea."""
+    from deca.services import decas
+
+    borrador = decas.crear_borrador(conn, hacer_form(), usuario_oficina, settings)
+    hace_2_anos = AHORA - timedelta(days=730)
+    # finalizado_en también viejo: que lo salve el estado, no que la fecha de fin esté vacía
+    _fijar(conn, borrador.id, creado_en=hace_2_anos, modificado_en=hace_2_anos, finalizado_en=hace_2_anos)
+    tarea_diaria(conn, settings, AHORA)
+    fila = conn.execute("SELECT estado FROM decas WHERE id = ?", (borrador.id,)).fetchone()
+    assert fila is not None and fila["estado"] == "borrador"
+    assert conn.execute("SELECT COUNT(*) FROM envios WHERE deca_id = ?", (borrador.id,)).fetchone()[0] == 1

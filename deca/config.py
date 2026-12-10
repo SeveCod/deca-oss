@@ -10,6 +10,8 @@ import re
 import secrets
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator
 from pydantic_settings import (
@@ -23,6 +25,28 @@ PLACEHOLDER = "PENDIENTE"
 # Claves publicadas (código y .env.example): con ellas cualquiera firma una cookie de oficina.
 CLAVES_DE_EJEMPLO = frozenset({"cambia-esta-clave-en-produccion", "genera-una-clave-larga-y-aleatoria"})
 
+
+
+_URL_HTTP = re.compile(r"https?://[^\s/]+(/\S*)?")
+
+
+def url_http_valida(valor: str) -> bool:
+    """``http(s)://host[:puerto][/ruta]`` que se pueda analizar (un puerto no numérico o un IPv6 roto no)."""
+    v = valor.strip().rstrip("/")
+    if not _URL_HTTP.fullmatch(v):
+        return False
+    try:
+        urlsplit(v).port  # noqa: B018 — el puerto solo se valida al leerlo
+    except ValueError:
+        return False
+    return True
+
+
+def es_origen(valor: str) -> bool:
+    """``BASE_URL``: URL válida sin ruta ni consulta (las rutas de la app viven en la raíz)."""
+    v = valor.strip().rstrip("/")
+    # Ni ruta, ni consulta, ni fragmento (tampoco vacíos: «https://h?» acabaría en el QR como «https://h?/d/…»)
+    return url_http_valida(v) and not any(urlsplit(v)[2:]) and "?" not in v and "#" not in v
 
 
 def escribir_atomico(destino: Path, datos: bytes, modo: int) -> Path:
@@ -72,7 +96,7 @@ class Settings(BaseSettings):
         adicional = DotEnvSettingsSource(settings_cls, env_file=extra, env_file_encoding="utf-8")
         return init_settings, env_settings, adicional, dotenv_settings, file_secret_settings
 
-    # Nombre de la app en la web (títulos y cabecera), la API y la línea de comandos
+    # Nombre de la app en la web (títulos y cabecera)
     app_nombre: str = "DeCA"
 
     # Rutas y URL pública
@@ -84,7 +108,7 @@ class Settings(BaseSettings):
 
     # Seguridad
     secret_key: str = Field(default="cambia-esta-clave-en-produccion", min_length=16)
-    sesion_dias: int = 7
+    sesion_dias: int = Field(7, ge=1)
 
     # Transportista efectivo (fijo para toda la app)
     empresa_razon_social: str = PLACEHOLDER
@@ -95,7 +119,7 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_model: str = "google/gemini-3.6-flash"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_timeout_s: float = 60.0
+    openrouter_timeout_s: float = Field(60.0, gt=0)
     # Esfuerzo de razonamiento de la lectura de la foto (OpenRouter ``reasoning.effort``; vacío = el del modelo).
     # «minimal»: medido en producción (tanda 2, 20 fotos) ~3,8 s de mediana frente a ~12 s y el mismo acierto. No se
     # envía al modelo de respaldo ni a la lectura del PDF de terceros. Si el proveedor lo rechaza (HTTP 400), la
@@ -104,19 +128,20 @@ class Settings(BaseSettings):
     # Reintento ante un fallo transitorio de la lectura de la foto: modelo de respaldo (vacío = sin reintento).
     # Con respaldo, el intento principal dura como mucho ``openrouter_timeout_principal_s`` y el de respaldo lo
     # que quede de ``openrouter_presupuesto_s``, por debajo del corte de 90 s de nginx (proxy_read_timeout).
-    # Sin respaldo, el único intento usa ``openrouter_timeout_s``.
+    # Sin respaldo, el único intento usa ``openrouter_timeout_s``, también dentro de ``openrouter_presupuesto_s``.
     openrouter_model_respaldo: str = ""
-    openrouter_timeout_principal_s: float = 30.0
-    openrouter_presupuesto_s: float = 80.0
+    openrouter_timeout_principal_s: float = Field(30.0, gt=0)
+    openrouter_presupuesto_s: float = Field(80.0, gt=0)
     # Lectura del PDF de un DeCA de tercero: solo texto, nunca imágenes
     openrouter_model_texto: str = "google/gemini-3.6-flash"
-    importacion_timeout_s: float = 15.0
+    importacion_timeout_s: float = Field(15.0, gt=0)
     # Aviso de coherencia en la revisión (services/coherencia.py): peso máximo de CARGA ÚTIL por línea, en kg.
-    # Lo fija el propietario; sin valor no se avisa de máximo (sí del mínimo fijo, coherencia.PESO_MIN_KG).
-    peso_max_carga_kg: float | None = None
+    # Lo fija el propietario; la carga útil de la ficha del vehículo manda si la tiene. Sin ninguno de los dos no
+    # se avisa de máximo (sí del mínimo fijo, coherencia.PESO_MIN_KG).
+    peso_max_carga_kg: float | None = Field(None, gt=0)
     # Origen, destino y naturaleza: por debajo de esta similitud con todo lo ya usado se avisa «no visto antes»;
     # por encima, se sugiere el valor conocido (un toque, nunca se sustituye solo)
-    coherencia_umbral_similitud: float = 0.8
+    coherencia_umbral_similitud: float = Field(0.8, ge=0, le=1)
     # Pistas propias de la instalación (formatos de albarán de sus cargadores habituales): se añaden al final del
     # prompt de lectura de la foto. Vacío = solo el prompt genérico.
     extraccion_pistas: str = ""
@@ -129,14 +154,14 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
     telegram_api_base: str = "https://api.telegram.org"
-    telegram_timeout_s: float = 20.0
+    telegram_timeout_s: float = Field(20.0, gt=0)
     telegram_bot_username: str = ""
     # Grupo de Telegram de oficina (recibe todos los avisos); vacío = solo los usuarios de oficina vinculados
     telegram_oficina_chat_id: str = ""
     # Oficina (grupo y usuarios de oficina) recibe los avisos cuando pasan estos minutos sin avisos nuevos, y
     # entonces la tanda sale ordenada por fecha de transporte (petición de oficina, 2026-11-23). 0 = al instante.
     # Los conductores los reciben siempre al instante.
-    telegram_oficina_espera_min: int = 2
+    telegram_oficina_espera_min: int = Field(2, ge=0)
     # Teléfono de oficina para el botón «Llamar» cuando un DeCA de tercero tiene un problema
     oficina_telefono: str = ""
 
@@ -153,7 +178,7 @@ class Settings(BaseSettings):
     meses_retencion: int = Field(13, ge=12)
     # Recogida temporal de fotos originales de la subida web para medir cuánto se puede reducirlas en el móvil
     # (0 = apagado). Con N > 0 guarda las primeras hasta que haya N a la vez; se purgan a los 14 días.
-    originales_max: int = 0
+    originales_max: int = Field(0, ge=0)
 
     # Zona horaria de presentación
     zona_horaria: str = "Europe/Madrid"
@@ -174,6 +199,30 @@ class Settings(BaseSettings):
         ``setWebhook`` falla y el webhook nunca casa."""
         if v.strip() and not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", v.strip()):
             raise ValueError("solo letras sin tilde, cifras, «_» y «-» (genera uno con `openssl rand -hex 32`)")
+        return v
+
+    @field_validator("base_url", "openrouter_base_url", "telegram_api_base")
+    @classmethod
+    def _url_valida(cls, v: str) -> str:
+        """Una URL mala fallaba tarde: la pública queda impresa en el QR de PDF ya emitidos (no se editan)."""
+        if not url_http_valida(v):
+            raise ValueError(f"tiene que ser una URL que empiece por https:// (o http:// en local): «{v}»")
+        return v
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url_es_origen(cls, v: str) -> str:
+        if not es_origen(v):
+            raise ValueError(f"tiene que ser solo el origen, sin ruta (https://deca.example.com): «{v}»")
+        return v
+
+    @field_validator("zona_horaria")
+    @classmethod
+    def _zona_valida(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"zona horaria desconocida: «{v}» (p. ej. Europe/Madrid)") from None
         return v
 
     @field_validator("peso_max_carga_kg", mode="before")
