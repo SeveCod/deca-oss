@@ -2,7 +2,7 @@
 # La configuración que escribe `python -m deca configurar` vive en el volumen (/data/deca.env).
 # Construir:  docker build -t deca .
 # Uso con compose: ver docker-compose.yml y docs/INSTALL.md.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
