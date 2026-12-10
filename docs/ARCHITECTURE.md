@@ -59,7 +59,9 @@ borrador ──generar──▶ generado ──▶ en_ruta ──▶ entregado
 - Estados finales: `entregado`, `sustituido`, `anulado`. A los `MESES_RETENCION` meses de finalizar se purgan
   PDF y fotos; las filas de `decas` y de `auditoria` se conservan.
 
-Cada cambio de estado deja una fila en `auditoria` con usuario, fecha y datos antes/después.
+Cada cambio de estado deja una fila en `auditoria` con usuario, fecha y datos antes/después. Los cambios de
+fichas (altas, ediciones, bajas, PIN, enlace del cargador, Telegram) también, con `deca_id` NULL y una instantánea
+sin secretos (`auditoria.instantanea_ficha`: ni hash del PIN, ni token del enlace, ni código de Telegram).
 
 ## Fotos y lectura
 
