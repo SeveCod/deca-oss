@@ -1,5 +1,5 @@
-"""Tareas programadas (cron diario en UTC): entrega automática (retira la URL), purgar a 13 meses (también las
-copias de DeCA de terceros) y copia de SQLite."""
+"""Tareas programadas (cron diario en UTC): entrega automática (retira la URL), purgar a ``MESES_RETENCION``
+meses (también las copias de DeCA de terceros) y copia de SQLite."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -87,9 +88,10 @@ def _purgar(conn: sqlite3.Connection, settings: Settings, ahora: datetime) -> in
                 antes={"ruta_pdf": fila["ruta_pdf"], "envios": envios_borrados, "fotos": fotos_borradas},
                 despues={"ruta_pdf": None},
             )
-        publicacion.desactivar(settings, fila["uuid_url"])
-        for ruta in a_borrar:
-            ruta.unlink(missing_ok=True)
+            # Dentro de la transacción: si un fichero no se puede borrar, la fila sigue apuntándolo y se reintenta.
+            publicacion.desactivar(settings, fila["uuid_url"])
+            for ruta in a_borrar:
+                ruta.unlink(missing_ok=True)
     return len(filas)
 
 
@@ -107,28 +109,20 @@ def _purgar_terceros(conn: sqlite3.Connection, settings: Settings, ahora: dateti
             auditoria.registrar(conn, deca_id=None, accion="purgar_tercero", usuario=None,
                                 antes={"tercero_id": fila["id"], "ruta_pdf": fila["ruta_pdf"]},
                                 despues={"tercero_id": fila["id"], "ruta_pdf": None})
-        # Dos importaciones del mismo PDF (URL distintas) comparten fichero: se borra con la última.
-        if conn.execute("SELECT 1 FROM decas_terceros WHERE ruta_pdf = ?", (fila["ruta_pdf"],)).fetchone() is None:
-            (settings.data_dir / fila["ruta_pdf"]).unlink(missing_ok=True)
+            # Dos importaciones del mismo PDF (URL distintas) comparten fichero: se borra con la última. Dentro de
+            # la transacción, como en ``_purgar``.
+            if conn.execute("SELECT 1 FROM decas_terceros WHERE ruta_pdf = ?", (fila["ruta_pdf"],)).fetchone() is None:
+                (settings.data_dir / fila["ruta_pdf"]).unlink(missing_ok=True)
     return len(filas)
 
 
-def _purgar_rechazadas(settings: Settings, ahora: datetime) -> int:
-    """Borra las fotos rechazadas por QR ilegible con más de ``DIAS_CONSERVAR_RECHAZADAS`` días."""
-    limite = (ahora - timedelta(days=DIAS_CONSERVAR_RECHAZADAS)).timestamp()
-    viejas = [f for f in settings.rechazadas_dir.glob("*.jpg") if f.stat().st_mtime < limite]
-    for f in viejas:
+def _purgar_viejos(carpeta: Path, patron: str, dias: int, ahora: datetime) -> int:
+    """Borra de ``carpeta`` los ficheros ``patron`` modificados hace más de ``dias`` días."""
+    limite = (ahora - timedelta(days=dias)).timestamp()
+    viejos = [f for f in carpeta.glob(patron) if f.stat().st_mtime < limite]
+    for f in viejos:
         f.unlink(missing_ok=True)
-    return len(viejas)
-
-
-def _purgar_originales(settings: Settings, ahora: datetime) -> int:
-    """Borra las fotos originales de medición con más de ``DIAS_CONSERVAR_ORIGINALES`` días."""
-    limite = (ahora - timedelta(days=DIAS_CONSERVAR_ORIGINALES)).timestamp()
-    viejas = [f for f in settings.originales_dir.glob("*.img") if f.stat().st_mtime < limite]
-    for f in viejas:
-        f.unlink(missing_ok=True)
-    return len(viejas)
+    return len(viejos)
 
 
 # Latidos en la auditoría (append-only): `vigilar` avisa si faltan (``vigilancia.HORAS_SIN_TAREA``)
@@ -148,8 +142,9 @@ def tarea_diaria(conn: sqlite3.Connection, settings: Settings, ahora: datetime |
         "entregados": decas.entregar_vencidos(conn, settings, ahora),
         "purgados": _purgar(conn, settings, ahora),
         "terceros_purgados": _purgar_terceros(conn, settings, ahora),
-        "rechazadas_purgadas": _purgar_rechazadas(settings, ahora),
-        "originales_purgados": _purgar_originales(settings, ahora),
+        # Fotos rechazadas por QR ilegible y originales de medición
+        "rechazadas_purgadas": _purgar_viejos(settings.rechazadas_dir, "*.jpg", DIAS_CONSERVAR_RECHAZADAS, ahora),
+        "originales_purgados": _purgar_viejos(settings.originales_dir, "*.img", DIAS_CONSERVAR_ORIGINALES, ahora),
     }
     auditoria.registrar(conn, deca_id=None, accion=ACCION_TAREA_DIARIA, usuario=None, antes=None, despues=resultado)
     log.info("Tarea diaria: %s", resultado)
@@ -168,13 +163,12 @@ def backup_sqlite(settings: Settings, destino: Path) -> Path:
     # La copia lleva la BD entera: se crea 0600 antes de escribir nada en ella, sea cual sea el umask de quien
     # la lance (la CLI fija 027, pero una copia puede llamarse desde otro proceso)
     os.close(os.open(fichero, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-    origen = sqlite3.connect(settings.db_path)
-    copia = sqlite3.connect(fichero)
     try:
-        origen.backup(copia)
-    finally:
-        copia.close()
-        origen.close()
+        with closing(sqlite3.connect(settings.db_path)) as origen, closing(sqlite3.connect(fichero)) as copia:
+            origen.backup(copia)
+    except BaseException:
+        fichero.unlink(missing_ok=True)  # una copia fallida no deja un fichero con nombre de copia válida
+        raise
     _rotar(destino, _NOMBRE_BACKUP, ahora)
     log.info("Copia de SQLite en %s", fichero)
     return fichero

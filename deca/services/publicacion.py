@@ -1,7 +1,7 @@
 """Ficheros de PDF en disco: copia pública (URL del QR) y archivo de conservación.
 
 - ``data/public/<uuid>.pdf``: solo mientras la URL está activa; nginx la sirve directamente.
-- ``data/pdf/<numero>-v<version>.pdf``: archivo de 13 meses; nunca se sirve en público.
+- ``data/pdf/<numero>-v<version>.pdf``: archivo durante ``MESES_RETENCION`` meses; nunca se sirve en público.
 """
 
 from __future__ import annotations

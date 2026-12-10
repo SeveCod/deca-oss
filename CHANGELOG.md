@@ -3,6 +3,58 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## Sin publicar
+
+### Cambiado
+- La unidad systemd de ejemplo (`deploy/deca.service`) arranca con `python -m deca serve`: una configuración
+  mala deja una línea en el journal en vez del traceback de pydantic, y `FORWARDED_ALLOW_IPS` sale del `.env`
+  como con Docker. Al actualizar, copia la unidad nueva y haz `systemctl daemon-reload`.
+- No se genera un DeCA con texto que la fuente del PDF no puede escribir (letras fuera de Latin-1/cp1252 como
+  «ț» o «Ł», emojis, caracteres de control): antes salían como «■» y el dato del art. 6 dejaba de ser fiel. El
+  aviso dice qué campo y qué carácter. Eñes, tildes, «ç», «à» y «€» se escriben bien.
+- La app no arranca, y nombra la variable, con una URL base que no se puede analizar o que lleva ruta, una `ZONA_HORARIA`
+  inexistente o un `SESION_DIAS` o un plazo `*_TIMEOUT_S` / `OPENROUTER_TIMEOUT_PRINCIPAL_S` /
+  `OPENROUTER_PRESUPUESTO_S` / `PESO_MAX_CARGA_KG` que no sea mayor que 0, un `TELEGRAM_OFICINA_ESPERA_MIN` u
+  `ORIGINALES_MAX` negativo o un `COHERENCIA_UMBRAL_SIMILITUD` fuera de 0–1.
+  Antes fallaban tarde (traceback en la tarea diaria, URL mala impresa en el QR) o en silencio.
+- La línea de comandos da un mensaje de una línea, sin traceback, ante errores de entorno: carpeta de datos sin
+  permisos o que es un fichero, BD dañada o de solo lectura, ficha inexistente, PIN pedido sin terminal o
+  fichero de configuración que no está en UTF-8.
+- `releer-tercero --id A B …` sigue con el resto si uno falla (purgado, inexistente, sin PDF) y sale con 1.
+
+### Corregido
+- `deploy.sh` hacía la copia previa de la BD solo si se lanzaba desde `/opt/deca`: con el `DATA_DIR` por defecto
+  (relativo) desde otro directorio desplegaba sin copia.
+- Un QR o una URL de DeCA ajeno malformados (IPv6 rota, puerto no numérico, caracteres de control, nombre IDNA inválido, redirección rota) daban un error 500 al
+  subir la foto o importar: ahora es un fallo de descarga con su mensaje.
+- La foto del albarán se escribe de forma atómica: si el disco se llenaba a mitad, quedaba truncada y se
+  reutilizaba en cada nueva subida de la misma foto.
+- Un peso leído con miles de cifras daba un error 500 en la subida: ahora es «peso no leído».
+- Una copia de la BD fallida (BD dañada, disco lleno) dejaba un fichero vacío con nombre de copia válida.
+- La web mostraba las horas siempre en Europe/Madrid aunque `ZONA_HORARIA` fuera otra (el PDF y el bot sí la usaban).
+- Un id con cifras no ASCII («²») o más grande de lo que cabe en SQLite, en un formulario, un filtro, el enlace del
+  cargador o la ruta, daba un error 500; ahora se ignora o da 404.
+- Se podía dar de alta un PIN con cifras no ASCII («²²²²») con el que luego no se podía entrar.
+- Guardar un borrador con un cargador o un conductor que ya no existe daba un error 500; ahora repinta el
+  formulario con el aviso.
+- `/healthz` daba un 500 en texto plano (no el 503 `{"ok": false}`) si la carpeta de datos no se podía abrir.
+- `configurar --telegram-usuario` cambiaba el usuario del bot ya configurado sin `--forzar`.
+- «Añadir envío» copiaba a la línea nueva el aviso «leído con el modelo de respaldo» de la primera.
+- En los avisos del bot, una línea con peso 0 y otra magnitud salía como «0 kg» (el PDF ponía la magnitud).
+- Un peso con decimales que redondeaban a entero salía en el PDF con la coma colgando («24.500, kg»).
+- Guardar un usuario con un vehículo habitual que no existe daba un error 500.
+- `BASE_URL` con ruta (`https://deca.example.com/app`) se aceptaba aunque las rutas viven en la raíz: el QR
+  apuntaba a una ruta que no existe y los POST sin `Sec-Fetch-Site` daban 403. Ahora no arranca y `configurar`
+  lo rechaza.
+- Un NIF de cargador o una matrícula que solo tenía separadores («---», « - ») se guardaba vacía.
+- Si la purga no podía borrar un PDF (permisos, disco), la fila ya no lo apuntaba y el fichero se quedaba en disco
+  para siempre; ahora la fila sigue apuntándolo y la purga lo reintenta al día siguiente.
+- `telegram-webhook` decía «Telegram rechazó el webhook» también cuando la llamada ni llegaba (sin red).
+- Los formularios de la web (y los temporales de sus fotos subidas) no se cerraban al acabar la petición.
+- La imagen Docker no llevaba `LICENSE`, `NOTICE` ni `LICENSES/` (jsQR, Apache-2.0).
+- Un peso «inf» (o que desborda a infinito) pasaba la validación del art. 6 y salía impreso en el PDF: ahora no
+  se genera.
+
 ## 1.2.0 — 2026-12-10
 
 ### Cambiado
@@ -13,7 +65,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Añadido
 - Aviso a oficina por Telegram (vigilancia, cada 5 min) cuando el login frena a un usuario por PIN fallidos desde
   varias IP.
-- Auditoría de los cambios de fichas: altas, ediciones y bajas de cargadores, vehículos y usuarios; cambio de
+- Auditoría de los cambios de fichas hechos en la web: altas, ediciones y bajas de cargadores, vehículos y usuarios; cambio de
   PIN por oficina; enlace del cargador; vinculación y desvinculación de Telegram. Con quién, cuándo, antes y
   después, sin secretos (ni hash del PIN, ni token del enlace, ni código de Telegram).
 
@@ -30,7 +82,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Corregido
 - Cerrar sesión borra también del móvil las copias de los DeCA de terceros que guarda el service worker.
 - DeCA de terceros: el plazo total de 30 s de la descarga cuenta desde la conexión (un servidor que goteaba las
-  cabeceras lo alargaba sin límite) y el texto del PDF se lee como mucho de 10 páginas y durante 5 s.
+  cabeceras lo alargaba sin límite) y el texto del PDF se lee como mucho de 10 páginas y no empieza una página nueva pasados 5 s.
 - Fotos: no se decodifica una imagen de más de 40 Mpx (un PNG de pocos KB podía ocupar más de 1,5 GB).
 - `/v/` ya no remite a una versión posterior anulada ni llama «Vigente» a un DeCA entregado.
 - La nota de horas del PDF dice la zona configurada (`ZONA_HORARIA`), no siempre la peninsular.

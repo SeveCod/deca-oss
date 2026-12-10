@@ -12,11 +12,10 @@ from typing import Literal
 
 from deca.extraccion import LecturaTercero
 from deca.extraccion.pdf_texto import TextoPdf
-from deca.models import Comprobacion, normalizar_matricula, normalizar_nif
+from deca.models import TAMANO_MAX_PDF, Comprobacion, normalizar_matricula, normalizar_nif
 from deca.tiempo import fecha_leida
 
 Resultado = Literal["ok", "aviso", "error"]
-MAX_BYTES_RESOLUCION = 5 * 1024 * 1024  # Resolución 2º.1
 _ORDEN: dict[str, int] = {"ok": 0, "aviso": 1, "error": 2}
 _ART_7_3 = " (responsabilidad del transportista efectivo, art. 7.3)"
 
@@ -126,7 +125,7 @@ def validar(
     if not pdf.creation_date:
         c.append(Comprobacion(clave="metadatos", resultado="aviso",
                               texto="El PDF no lleva fecha de creación en sus metadatos."))
-    if tamano > MAX_BYTES_RESOLUCION:
+    if tamano > TAMANO_MAX_PDF:
         c.append(Comprobacion(clave="tamano", resultado="aviso",
                               texto="El PDF pasa de 5 MB (Resolución 2º.1)."))
     if duplicado_de is not None:

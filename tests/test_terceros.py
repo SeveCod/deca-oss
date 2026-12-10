@@ -18,7 +18,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 import respx
-from conftest import NIF_TRANSPORTISTA, REGEX_DECA_PAPEL, sin_v6
+from conftest import NIF_TRANSPORTISTA, REGEX_DECA_PAPEL, sin_v6, sobre_openrouter
 from conftest_web import client, login  # noqa: F401  (fixtures)
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -76,7 +76,7 @@ def flota(conn: sqlite3.Connection, vehiculo: Vehiculo) -> list[Vehiculo]:
 
 @pytest.fixture
 def lucia(conn: sqlite3.Connection, flota: list[Vehiculo]) -> Usuario:
-    u = fichas.crear_usuario(conn, nombre="Lucía R.", usuario="lucia", pin="5678", rol="conductor")
+    u = fichas.crear_usuario(conn, nombre="Lucía Ejemplo", usuario="lucia", pin="5678", rol="conductor")
     conn.execute("UPDATE usuarios SET vehiculo_habitual_id = ? WHERE id = ?", (flota[0].id, u.id))
     return fichas.vincular_telegram(conn, u.id, CHAT_LUCIA)
 
@@ -87,7 +87,7 @@ def _hoy(settings: Settings) -> date:
 
 def _lectura(settings: Settings, **cambios: Any) -> dict[str, Any]:
     datos: dict[str, Any] = {
-        "cargador_nombre": "Graneles del Puerto S.L.", "cargador_nif": "B36000001",
+        "cargador_nombre": "Graneles Ejemplo S.L.", "cargador_nif": "B00000001",
         "cargador_domicilio": "Muelle de Bouzas, Vigo",
         "transportista_nombre": "Transportes Ejemplo S.L.", "transportista_nif": NIF_TRANSPORTISTA,
         "envios": [{"origen": "Terminal de Bouzas", "destino": "Polígono A Granxa", "naturaleza": "Contenedor 40'",
@@ -100,11 +100,11 @@ def _lectura(settings: Settings, **cambios: Any) -> dict[str, Any]:
 
 
 def _modelo(datos: dict[str, Any]) -> httpx.Response:
-    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(datos)}}]})
+    return httpx.Response(200, json=sobre_openrouter(datos))
 
 
 # Texto del PDF simulado: incluye el NIF y las matrículas que «lee» el modelo de ``_lectura``.
-TEXTO_PDF = f"DOCUMENTO DE CONTROL Graneles del Puerto {NIF_TRANSPORTISTA} 1234 KLM R-9876-BCD"
+TEXTO_PDF = f"DOCUMENTO DE CONTROL Graneles Ejemplo {NIF_TRANSPORTISTA} 1234 KLM R-9876-BCD"
 
 
 def pdf_tercero(texto: str = TEXTO_PDF, qr_url: str | None = None,
@@ -255,7 +255,7 @@ def test_pdf_valido_se_importa_con_hash_auditoria_y_aviso(
     assert res.nuevo and t.validacion_estado == "ok", t.avisos
     copia = settings.data_dir / (t.ruta_pdf or "")
     assert copia.read_bytes() == pdf_tercero() and len(t.sha256) == 64 and t.url_origen == URL_DECA
-    assert t.conductor_id == lucia.id and t.cargador == "Graneles del Puerto S.L."
+    assert t.conductor_id == lucia.id and t.cargador == "Graneles Ejemplo S.L."
     assert t.matricula_tractora == "1234KLM" and t.envios[0].destino == "Polígono A Granxa"
     linea = conn.execute("SELECT * FROM auditoria WHERE accion = 'importar_tercero'").fetchone()
     assert json.loads(linea["despues_json"])["tercero_id"] == t.id
@@ -318,7 +318,7 @@ def test_nif_del_transportista_que_el_modelo_no_lee_se_recupera_del_texto_solo_s
     estado: str,
 ) -> None:
     """Algún cargador pega nuestro NIF al rótulo vecino («DESTINATARIO<NIF>») y el modelo lo deja a null."""
-    texto = (f"TRANSPORTISTA EFECTIVO DESTINATARIO{NIF_TRANSPORTISTA} PIENOR-AREA 33TRANSPORTES EJEMPLO "
+    texto = (f"TRANSPORTISTA EFECTIVO DESTINATARIO{NIF_TRANSPORTISTA} PIEJEM-AREA 33TRANSPORTES EJEMPLO "
              "MATRICULA 1234KLM Remolque: R9876BCD")
     red.deca.return_value = httpx.Response(200, content=pdf_tercero(texto),
                                            headers={"content-type": "application/pdf"})
@@ -639,7 +639,7 @@ def test_aviso_de_tercero_lleva_copia_y_qr_original(
     assert red.chats("sendDocument") == [CHAT_LUCIA, GRUPO_OFICINA, CHAT_OFICINA]
     assert pdf_tercero() in docs[0].request.content
     caption = _campo(docs[0].request, "caption") or ""
-    assert "Emitido por Graneles del Puerto" in caption and URL_DECA in caption and f"/terceros/{t.id}" in caption
+    assert "Emitido por Graneles Ejemplo" in caption and URL_DECA in caption and f"/terceros/{t.id}" in caption
     foto = red.mock.routes["sendPhoto"].calls[0].request.content
     png = foto[foto.index(b"\x89PNG"):]
     assert qr_lector.urls_en_foto(png) == [URL_DECA]  # el QR es el del tercero, no uno nuestro
@@ -720,7 +720,7 @@ def test_hoy_en_el_grupo_de_oficina_lista_todo(
 ) -> None:
     terceros.importar_desde_url(conn, settings, lucia, URL_DECA)
     _webhook(client, {"text": "/hoy"}, GRUPO_OFICINA, tipo="supergroup")
-    assert "Emitido por Graneles del Puerto" in red.textos()[-1]
+    assert "Emitido por Graneles Ejemplo" in red.textos()[-1]
     antes = len(red.textos())
     _webhook(client, {"text": "/hoy"}, "-100555", tipo="group")  # otro grupo: ignorado
     assert len(red.textos()) == antes
@@ -737,16 +737,16 @@ def test_api_importar_y_detalle(
     assert r.status_code == 200, r.text
     datos = r.json()
     assert datos["ok"] and datos["nuevo"] and datos["estado"] == "ok"
-    assert datos["emisor"].startswith("Graneles del Puerto")
+    assert datos["emisor"].startswith("Graneles Ejemplo")
     assert datos["ruta"] == "Terminal de Bouzas → Polígono A Granxa"
     detalle = c.get(datos["detalle"])
-    assert detalle.status_code == 200 and "Emitido por Graneles del Puerto" in detalle.text
+    assert detalle.status_code == 200 and "Emitido por Graneles Ejemplo" in detalle.text
     pdf = c.get(f"{datos['detalle']}/pdf")
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
     png = c.get(f"{datos['detalle']}/qr.png")
     assert qr_lector.urls_en_foto(png.content) == [URL_DECA]
     inicio = c.get("/conductor")
-    assert "Emitido por Graneles del Puerto" in inicio.text
+    assert "Emitido por Graneles Ejemplo" in inicio.text
     # Un solo botón grande (la foto decide si es un DeCA ajeno); el escáner queda como enlace secundario
     assert "Foto del albarán" in inicio.text and "Añadir DeCA externo" not in inicio.text
     assert 'href="/conductor/escanear"' in inicio.text and c.get("/conductor/escanear").status_code == 200
@@ -758,7 +758,7 @@ def test_detalle_de_tercero_compacto_para_el_conductor_y_completo_para_oficina(
 ) -> None:
     t = terceros.importar_desde_url(conn, settings, lucia, URL_DECA).tercero
     movil = login("lucia", "5678").get(f"/terceros/{t.id}").text
-    assert "Abrir PDF" in movil and "/qr.png" in movil and "Graneles del Puerto" in movil
+    assert "Abrir PDF" in movil and "/qr.png" in movil and "Graneles Ejemplo" in movil
     assert "Comprobaciones" not in movil and "Datos leídos" not in movil
     escritorio = login("oficina", "1234").get(f"/terceros/{t.id}").text
     assert "Comprobaciones" in escritorio and "Datos leídos" in escritorio
@@ -1251,7 +1251,7 @@ def test_otro_conductor_no_ve_el_tercero_y_oficina_asigna(
     assert c.get(f"/terceros/{t.id}").status_code == 404
     c = login("oficina", "1234")
     lista = c.get("/terceros")
-    assert lista.status_code == 200 and "Graneles del Puerto" in lista.text
+    assert lista.status_code == 200 and "Graneles Ejemplo" in lista.text
     r = c.post(f"/terceros/{t.id}/conductor", data={"conductor_id": str(lucia.id)})
     assert r.status_code == 303
     assert terceros.obtener(conn, t.id).conductor_id == lucia.id
@@ -1290,6 +1290,28 @@ def test_purga_a_13_meses_conserva_fila_y_fichero_compartido(
     tareas.tarea_diaria(conn, settings)
     assert not (settings.data_dir / (nuevo.ruta_pdf or "")).exists()
     assert conn.execute("SELECT COUNT(*) FROM decas_terceros").fetchone()[0] == 2
+
+
+def test_purga_de_tercero_con_fichero_que_no_se_puede_borrar_se_reintenta(
+    conn: sqlite3.Connection, settings: Settings, red: Red, lucia: Usuario, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    t = terceros.importar_desde_url(conn, settings, lucia, URL_DECA).tercero
+    pdf = settings.data_dir / (t.ruta_pdf or "")
+    conn.execute("UPDATE decas_terceros SET guardado_en = '2020-01-01T00:00:00Z' WHERE id = ?", (t.id,))
+    unlink = Path.unlink
+
+    def falla(self: Path, missing_ok: bool = False) -> None:
+        if self == pdf:
+            raise PermissionError("sin permiso")
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", falla)
+    with pytest.raises(PermissionError):
+        tareas.tarea_diaria(conn, settings)
+    assert terceros.obtener(conn, t.id).ruta_pdf == t.ruta_pdf  # la fila sigue apuntándolo
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert tareas.tarea_diaria(conn, settings)["terceros_purgados"] == 1
+    assert not pdf.exists()
 
 
 def test_qr_de_un_pdf_propio_se_lee(deca_generado: Callable[..., Deca], settings: Settings) -> None:
@@ -1485,3 +1507,22 @@ def test_importacion_simultanea_de_la_misma_url_no_revienta(
     assert not res.nuevo
     [t] = terceros.listar(conn)
     assert res.tercero.id == t.id and (settings.data_dir / (t.ruta_pdf or "")).is_file()
+
+
+@pytest.mark.parametrize("url", [
+    "https://[x/a.pdf", "https://pdf.ejemplo.com:abc/x.pdf",
+    # httpx rechaza lo que urlsplit acepta: caracteres de control, IDNA inválido (de un QR ajeno)
+    "https://pdf.ejemplo.com/a\tb.pdf", "https://pdf.ejemplo.com/a\x7fb.pdf", "https://pdf.ejem​plo.com/x.pdf",
+    "https://xn--a.com/x.pdf",
+])
+def test_url_malformada_es_descarga_fallida(settings: Settings, url: str) -> None:
+    """Una URL rota (de un QR ajeno o tecleada) es un fallo de descarga controlado, no un 500."""
+    with pytest.raises(terceros.DescargaFallida, match="no es válida"):
+        terceros.descargar_pdf(url, settings)
+
+
+def test_redireccion_a_url_malformada_es_descarga_fallida(settings: Settings) -> None:
+    with respx.mock() as mock:
+        mock.get(URL_DECA).respond(302, headers={"location": "https://[roto/x"})
+        with pytest.raises(terceros.DescargaFallida, match="no es válida"):
+            terceros.descargar_pdf(URL_DECA, settings)

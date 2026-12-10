@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date
 from typing import Any
 
-from deca.services.decas import PREFIJO_BORRADOR
+from deca.models import PREFIJO_BORRADOR
 from deca.tiempo import ahora_iso
 
 CONTRATO = "deca-portes/1"

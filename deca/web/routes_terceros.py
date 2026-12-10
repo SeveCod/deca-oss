@@ -18,7 +18,16 @@ from starlette.datastructures import FormData
 from deca.config import Settings
 from deca.models import DecaTercero, Usuario
 from deca.services import decas, fichas, notificaciones, qr, telegram, terceros
-from deca.web.deps import Prohibido, get_conn, get_settings, leer_form, redir, render, usuario_actual
+from deca.web.deps import (
+    Prohibido,
+    get_conn,
+    get_settings,
+    id_o_none,
+    leer_form,
+    redir,
+    render,
+    usuario_actual,
+)
 
 log = logging.getLogger("deca.web")
 router = APIRouter()
@@ -179,7 +188,7 @@ def asignar(
         raise Prohibido()
     terceros.obtener(conn, tercero_id)
     valor = datos.get("conductor_id")
-    conductor_id = int(valor) if isinstance(valor, str) and valor.isdigit() else None
+    conductor_id = id_o_none(valor) if isinstance(valor, str) else None
     if conductor_id is not None and fichas.obtener_usuario(conn, conductor_id).rol != "conductor":
         conductor_id = None
     terceros.asignar_conductor(conn, settings, tercero_id, conductor_id, usuario)

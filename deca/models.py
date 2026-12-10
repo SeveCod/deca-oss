@@ -21,6 +21,9 @@ Rol = Literal["oficina", "conductor"]
 TipoVehiculo = Literal["tractora", "semirremolque", "rigido"]
 EstadoDeca = Literal["borrador", "generado", "en_ruta", "entregado", "sustituido", "anulado"]
 
+# Tope legal del PDF de un DeCA (Resolución 2º.1): el nuestro no lo pasa y uno mayor no puede ser un DeCA
+TAMANO_MAX_PDF = 5 * 1024 * 1024
+
 _SEPARADORES = re.compile(r"[\s\-.]+")
 # Punto de miles (convención española, la misma que ``openrouter.normalizar_peso``): «24.500» son 24500
 _MILES_PUNTO = re.compile(r"^\d{1,3}(\.\d{3})+$")
@@ -115,6 +118,9 @@ class Envio(_DesdeFila):
     hora_carga: str | None = None  # HH:MM; dato interno, no sale en el PDF
 
 
+PREFIJO_BORRADOR = "BORRADOR-"  # número provisional de un borrador hasta que se genera
+
+
 class Deca(_DesdeFila):
     id: int
     numero: str
@@ -153,7 +159,7 @@ class Deca(_DesdeFila):
     @property
     def tiene_numero(self) -> bool:
         """Los borradores llevan un número provisional ``BORRADOR-…`` hasta que se generan."""
-        return not self.numero.startswith("BORRADOR-")
+        return not self.numero.startswith(PREFIJO_BORRADOR)
 
 
 class EnvioTercero(BaseModel):

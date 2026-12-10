@@ -10,14 +10,18 @@ import argparse
 import getpass
 import logging
 import os
+import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from typing import get_args
 
 from pydantic import ValidationError
 
 from deca import configurar, db
 from deca.config import Settings
+from deca.models import Rol
+from deca.services.decas import DecaError
 from deca.tiempo import iso_utc
 
 log = logging.getLogger("deca.cli")
@@ -108,11 +112,17 @@ def _cmd_releer_tercero(args: argparse.Namespace) -> int:
         if usuario is None or usuario.rol != "oficina":
             log.error("El usuario %s no existe o no es de oficina", args.usuario)
             return EXIT_ERROR
-        for tercero_id in args.id:
-            t = terceros.releer(conn, settings, tercero_id, usuario)
+        fallos = 0
+        for tercero_id in args.id:  # un tercero purgado o inexistente no corta el lote
+            try:
+                t = terceros.releer(conn, settings, tercero_id, usuario)
+            except (DecaError, ValueError, OSError) as e:
+                log.error("Tercero %s: %s", tercero_id, e)
+                fallos += 1
+                continue
             log.info("Tercero %s: %s, albaranes %s", t.id, t.validacion_estado,
                      [e.numero_albaran for e in t.envios])
-    return EXIT_OK
+    return EXIT_ERROR if fallos else EXIT_OK
 
 
 def _cmd_backup(args: argparse.Namespace) -> int:
@@ -185,7 +195,7 @@ def _cmd_telegram_webhook(args: argparse.Namespace) -> int:
     secreto = settings.telegram_webhook_secret
     url = f"{settings.base_url.rstrip('/')}/telegram/webhook/{secreto}"
     if not telegram.set_webhook(settings, url, secreto):
-        log.error("Telegram rechazó el webhook (detalle en el log deca.telegram)")
+        log.error("No se pudo registrar el webhook en Telegram (el motivo está en el log deca.telegram)")
         return EXIT_ERROR
     info = telegram.get_webhook_info(settings)
     # La URL registrada lleva el secreto: se redacta antes de mostrarla
@@ -246,7 +256,7 @@ def construir_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("crear-usuario", help="Da de alta un usuario de oficina o conductor")
     s.add_argument("--usuario", required=True)
     s.add_argument("--nombre", help="Nombre visible (por defecto, el usuario)")
-    s.add_argument("--rol", required=True, choices=["oficina", "conductor"])
+    s.add_argument("--rol", required=True, choices=get_args(Rol))
     s.add_argument("--pin", help="PIN de 4 a 12 cifras (si se omite, se pide por teclado)")
     s.set_defaults(func=_cmd_crear_usuario)
 
@@ -298,6 +308,15 @@ def main(argv: list[str] | None = None) -> int:
     except ValidationError as e:
         errores = "; ".join(f"{'.'.join(str(x) for x in err['loc']).upper()}: {err['msg']}" for err in e.errors())
         log.error("Configuración no válida (.env o entorno): %s", errores)
+        return EXIT_ERROR
+    except UnicodeDecodeError:
+        log.error("Configuración no válida: el .env (o el fichero de DECA_CONFIG) no está en UTF-8")
+        return EXIT_ERROR
+    except EOFError:
+        log.error("«%s» pide un dato por teclado y no hay terminal: pásalo como opción (p. ej. --pin)", args.comando)
+        return EXIT_ERROR
+    except (OSError, sqlite3.Error, DecaError) as e:  # disco, permisos, BD dañada, ficha inexistente: sin traceback
+        log.error("No se pudo completar «%s»: %s", args.comando, e)
         return EXIT_ERROR
     except Exception:
         log.exception("Error inesperado en «%s»", args.comando)

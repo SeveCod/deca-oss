@@ -31,6 +31,8 @@ RUN groupadd --system deca \
     && chmod 750 /data /backups
 
 COPY deca ./deca
+COPY LICENSE NOTICE ./
+COPY LICENSES ./LICENSES
 
 USER deca
 VOLUME ["/data", "/backups"]

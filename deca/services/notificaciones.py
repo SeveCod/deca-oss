@@ -55,10 +55,10 @@ def encolar(
     deca_id: int | None = None,
     tercero_id: int | None = None,
     datos: dict[str, Any] | None = None,
-) -> int:
-    """Inserta una fila pendiente por chat; devuelve cuántas. No abre transacción: va en la del cambio."""
+) -> None:
+    """Inserta una fila pendiente por chat. No abre transacción: va en la del cambio."""
     if not settings.telegram_activo:
-        return 0
+        return
     ahora = iso_utc(ahora_utc())
     for usuario_id, chat in chats:
         conn.execute(
@@ -67,14 +67,13 @@ def encolar(
             (deca_id, tercero_id, chat, usuario_id, tipo,
              json.dumps(datos, ensure_ascii=False) if datos else None, ahora, ahora),
         )
-    return len(chats)
 
 
 def encolar_deca(conn: sqlite3.Connection, settings: Settings, deca_id: int, tipo: Tipo,
-                 motivo: str | None = None) -> int:
+                 motivo: str | None = None) -> None:
     fila = conn.execute("SELECT conductor_id FROM decas WHERE id = ?", (deca_id,)).fetchone()
     chats = destinatarios(conn, settings, fila["conductor_id"] if fila else None)
-    return encolar(conn, settings, tipo, chats, deca_id=deca_id, datos={"motivo": motivo} if motivo else None)
+    encolar(conn, settings, tipo, chats, deca_id=deca_id, datos={"motivo": motivo} if motivo else None)
 
 
 # ---------------------------------------------------------------- procesado (lo usa telegram.py)

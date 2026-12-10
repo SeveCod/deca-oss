@@ -14,7 +14,8 @@
 
 ```bash
 uv sync                          # Python 3.12 + dependencias de desarrollo en .venv
-uv run pytest                    # suite completa
+uv run pytest                    # suite completa salvo los e2e del navegador (opt-in, abajo)
+DECA_E2E=1 uv run --with playwright pytest tests/e2e -q   # e2e: service worker y red lenta, con Chromium
 uv run pytest tests/test_generar.py -q
 uv run pytest -k "modificar" -q
 uvx ruff@0.17.6 check .          # lint; misma versión que la CI, reglas en pyproject.toml
@@ -27,8 +28,9 @@ Si cambias dependencias, regenera `requirements.txt` (lo usan Docker y la instal
 uv export --no-dev --no-hashes --no-emit-project -o requirements.txt
 ```
 
-Los PR de Dependabot (`.github/dependabot.yml`) solo tocan `uv.lock`: la CI sale en rojo hasta que se añade
-ese mismo `requirements.txt` regenerado al PR.
+Los PR de Dependabot de Python (`.github/dependabot.yml`, ecosistema `uv`) solo tocan `uv.lock`: la CI sale en
+rojo hasta que se añade ese mismo `requirements.txt` regenerado al PR. Los de `github-actions` y `docker` no lo
+necesitan.
 
 ## Convenciones
 

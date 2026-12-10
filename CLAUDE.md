@@ -21,7 +21,7 @@ directa. FastAPI + Jinja2 + SQLite, Python 3.12, sin ORM ni SPA.
 
 ```bash
 uv sync                                        # .venv con Python 3.12
-uv run pytest                                  # suite completa, sin red
+uv run pytest                                  # suite completa, sin red (los e2e: DECA_E2E=1, ver tests/e2e)
 uv run pytest tests/test_generar.py -k modificar
 uvx ruff@0.17.6 check .                        # lint (reglas en pyproject.toml; la CI usa esta versión)
 uv run python -m deca configurar               # asistente: empresa, URL, claves, usuario de oficina
@@ -38,7 +38,7 @@ uv export --no-dev --no-hashes --no-emit-project -o requirements.txt   # tras ca
 - **Desde `generado`, un DeCA no se edita**: `modificar()` crea una versión nueva con URL nueva y deja la
   anterior en `sustituido`. La tabla `auditoria` es append-only (triggers).
 - **Lo público sin sesión** es solo `/d/<uuid>.pdf`, `/qr/<uuid>.png`, `/v/<uuid>`, `/c/<token>`, `/healthz`,
-  `/login`, el webhook de Telegram (con su secreto), `/api/viajes` (con token Bearer) y los estáticos (`/static/`, el manifiesto y `sw.js` de la PWA). Cualquier
+  `/login`, `/logout` (sin sesión solo borra la cookie), el webhook de Telegram (con su secreto), `/api/viajes` (con token Bearer) y los estáticos (`/static/`, el manifiesto y `sw.js` de la PWA). Cualquier
   ruta nueva exige sesión y rol.
 - **Seguridad:** CSP `default-src 'self'` (nada de `<script>` ni `style=` en línea en las plantillas); los POST
   de otro origen dan 403; la descarga de DeCA de terceros pasa por `terceros.comprobar_url` y el cliente con IP
@@ -46,7 +46,7 @@ uv export --no-dev --no-hashes --no-emit-project -o requirements.txt   # tras ca
 - **Privacidad:** la foto del albarán, las claves y los PIN no se escriben nunca en logs. En tests y docs, solo
   datos inventados (`Transportes Ejemplo S.L.`, `B00000000`, `deca.example.com`, matrículas `0000AAA`).
 - **Llamadas a Telegram:** nunca directas desde una ruta web; se encolan en `notificaciones` dentro de la
-  transacción y las envía `telegram-cola`.
+  transacción y las envían `telegram.procesar_cola_en_segundo_plano` tras la respuesta (`BackgroundTasks`) y `telegram-cola`.
 
 ## Convenciones
 

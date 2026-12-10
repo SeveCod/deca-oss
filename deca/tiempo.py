@@ -59,13 +59,11 @@ def fecha_leida(valor: str | None) -> date | None:
         return None
 
 
-def fmt_madrid(
-    dt: datetime | str | None, zona: str = ZONA_POR_DEFECTO, formato: str = "%d/%m/%Y %H:%M"
-) -> str:
+def fmt_madrid(dt: datetime | str | None, zona: str = ZONA_POR_DEFECTO) -> str:
     """Texto para pantalla en hora local; cadena vacía si no hay valor."""
     if dt is None or dt == "":
         return ""
-    return a_madrid(dt, zona).strftime(formato)
+    return a_madrid(dt, zona).strftime("%d/%m/%Y %H:%M")
 
 
 def fmt_madrid_con_utc(dt: datetime | str, zona: str = ZONA_POR_DEFECTO) -> str:

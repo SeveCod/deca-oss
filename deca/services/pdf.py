@@ -44,11 +44,12 @@ def _t(valor: object) -> str:
 
 def fmt_peso(peso: float) -> str:
     """Formato español: ``24500`` → ``24.500``; ``1234.5`` → ``1.234,5``."""
-    texto = f"{peso:,.0f}" if float(peso).is_integer() else f"{peso:,.2f}".rstrip("0")
+    texto = f"{peso:,.2f}".rstrip("0").rstrip(".")  # 24500.001 → «24.500», no «24.500,»
     return texto.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def _cantidad(envio: Envio) -> str:
+def cantidad(envio: Envio) -> str:
+    """Peso o, sin peso, la magnitud alternativa: lo que sale en el PDF y en los avisos del bot."""
     if envio.peso_kg is not None and envio.peso_kg > 0:
         return f"{fmt_peso(envio.peso_kg)} kg"
     return envio.magnitud_alternativa or ""
@@ -179,7 +180,7 @@ def render_pdf(
             Paragraph(_t(e.origen), _CELDA),
             Paragraph(_t(e.destino), _CELDA),
             Paragraph(_t(e.naturaleza), _CELDA),
-            Paragraph(_t(_cantidad(e)), _CELDA),
+            Paragraph(_t(cantidad(e)), _CELDA),
         ])
     anchos = [8 * mm, 30 * mm, 38 * mm, 38 * mm, 34 * mm]
     anchos.append(ANCHO_UTIL - sum(anchos))

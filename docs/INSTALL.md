@@ -70,8 +70,8 @@ tal cual salvo `/d/`: ese bloque sirve los PDF desde disco con `alias` y el volu
 1. **Dejar que la app sirva `/d/`** (lo más sencillo): sustituye el bloque `location ^~ /d/ { … }` por uno
    que haga `proxy_pass http://127.0.0.1:8010;` con las mismas cabeceras `add_header`. Coste: si la app se
    cae, las URL de los QR dejan de abrir hasta que vuelva.
-2. **Que nginx lea los PDF del volumen**: cambia el volumen `deca-data` por un bind mount
-   (`- /opt/deca/data:/data`, con el directorio creado y propiedad del UID del usuario `deca` del
+2. **Que nginx lea los PDF del volumen**: cambia el volumen `deca-data` por un bind mount en
+   los dos servicios, `app` y `tareas` (`- /opt/deca/data:/data`, con el directorio creado y propiedad del UID del usuario `deca` del
    contenedor: `docker compose exec app id -u`) y deja el `alias` como está. La app crea `data/` y
    `public/` en 750; tras el primer arranque, ábrelos solo para atravesar (`chmod 711 /opt/deca/data
    /opt/deca/data/public`), como en la instalación con systemd. Las URL siguen abriendo aunque la app
@@ -88,7 +88,8 @@ git pull --ff-only && docker compose up -d --build
 
 ## systemd + nginx
 
-Ejemplo en Debian/Ubuntu con la app en `/opt/deca`, usuario de sistema `deca` y Python 3.12. Todo como
+Ejemplo en Debian/Ubuntu con la app en `/opt/deca`, usuario de sistema `deca` y Python 3.12 (Ubuntu 24.04 lo trae:
+`apt install python3.12-venv`; Debian 12 trae la 3.11 y Debian 13 la 3.13, así que ahí hay que instalar la 3.12 aparte). Todo como
 root salvo donde se indica `sudo -u deca`. Los ficheros de ejemplo están en [`deploy/`](../deploy/).
 
 ### 1. Usuario y código
@@ -199,7 +200,7 @@ curl -sI https://deca.example.com/healthz                                       
 curl -sI https://deca.example.com/d/00000000-0000-4000-8000-000000000000.pdf      # 404
 curl -sI https://deca.example.com/d/                                              # 403 o 404, nunca un listado
 curl -sI https://deca.example.com/api/viajes                                      # 404
-openssl s_client -connect deca.example.com:443 -tls1_1 </dev/null                 # debe fallar el handshake
+openssl s_client -connect deca.example.com:443 -tls1_1 -cipher 'DEFAULT:@SECLEVEL=0' </dev/null  # debe fallar el handshake
 ```
 
 Rellena las fichas (cargador, vehículo), genera un DeCA de prueba y comprueba su URL pública:
@@ -257,7 +258,8 @@ caído nunca bloquea un DeCA.
 - **Copia completa cifrada:** `python -m deca backup-externo --destino <carpeta> --certificado <pem>` empaqueta
   BD + `pdf/` + `fotos/` + `terceros/` en un `.tar.gz.p7m` cifrado con `openssl cms` para un certificado
   X.509. En el servidor solo está el certificado público; la clave privada se guarda fuera (en dos sitios:
-  sin ella las copias no se abren). Sácala de la máquina con el método que prefieras (rsync, rclone…).
+  sin ella las copias no se abren). También borra de `<carpeta>` las de más de 30 días: sácalas de la máquina
+  con un método que no replique ese borrado (`rclone copy`, no `rclone sync`, si quieres conservar más).
 
   ```bash
   # una vez, fuera del servidor

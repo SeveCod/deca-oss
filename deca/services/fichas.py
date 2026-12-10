@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import secrets
 import sqlite3
-from typing import Any
+from typing import Any, get_args
 
 from deca.auth import hash_pin, revocar_sesiones
 from deca.db import transaccion
@@ -26,6 +26,9 @@ from deca.models import (
 )
 from deca.services import auditoria
 from deca.tiempo import ahora_iso
+
+_TIPOS = get_args(TipoVehiculo)
+_ROLES = get_args(Rol)
 
 
 class FichaError(ValueError):
@@ -108,7 +111,7 @@ def _fijar_activo[F: _DesdeFila](
 def crear_cargador(
     conn: sqlite3.Connection, *, razon_social: str, nif: str, domicilio: str, email: str | None = None
 ) -> Cargador:
-    nif_n = normalizar_nif(_requerido("NIF", nif))
+    nif_n = _requerido("NIF", normalizar_nif(nif))
     id_ = _insertar(
         conn,
         "INSERT INTO cargadores (razon_social, nif, domicilio, email, creado_en) VALUES (?, ?, ?, ?, ?)",
@@ -133,7 +136,7 @@ def actualizar_cargador(
     if razon_social is not None:
         campos["razon_social"] = _requerido("Razón social", razon_social)
     if nif is not None:
-        campos["nif"] = normalizar_nif(_requerido("NIF", nif))
+        campos["nif"] = _requerido("NIF", normalizar_nif(nif))
     if domicilio is not None:
         campos["domicilio"] = _requerido("Domicilio", domicilio)
     if email is not None:
@@ -184,6 +187,16 @@ def reactivar_cargador(conn: sqlite3.Connection, cargador_id: int) -> Cargador:
 # ---------------------------------------------------------------- vehículos
 
 
+def _vehiculo_existente(conn: sqlite3.Connection, vehiculo_id: int | None) -> int | None:
+    """El vehículo habitual de un usuario tiene que ser una ficha existente."""
+    if vehiculo_id is not None:
+        try:
+            obtener_vehiculo(conn, vehiculo_id)
+        except FichaNoEncontrada as e:
+            raise FichaError(f"El vehículo {vehiculo_id} no existe") from e
+    return vehiculo_id
+
+
 def _cargador_defecto(conn: sqlite3.Connection, cargador_id: int) -> int:
     """El cargador por defecto de un vehículo tiene que ser una ficha existente."""
     try:
@@ -204,8 +217,8 @@ def crear_vehiculo(
     semirremolque_defecto: str | None = None,
     carga_util_max_kg: str = "",
 ) -> Vehiculo:
-    mat = normalizar_matricula(_requerido("Matrícula", matricula))
-    if tipo not in ("tractora", "semirremolque", "rigido"):
+    mat = _requerido("Matrícula", normalizar_matricula(matricula))
+    if tipo not in _TIPOS:
         raise FichaError(f"Tipo de vehículo no válido: {tipo}")
     if cargador_defecto_id is not None:
         _cargador_defecto(conn, cargador_defecto_id)
@@ -238,9 +251,9 @@ def actualizar_vehiculo(
     el cargador por defecto se quita con ``quitar_cargador_defecto=True``)."""
     campos: dict[str, Any] = {}
     if matricula is not None:
-        campos["matricula"] = normalizar_matricula(_requerido("Matrícula", matricula))
+        campos["matricula"] = _requerido("Matrícula", normalizar_matricula(matricula))
     if tipo is not None:
-        if tipo not in ("tractora", "semirremolque", "rigido"):
+        if tipo not in _TIPOS:
             raise FichaError(f"Tipo de vehículo no válido: {tipo}")
         campos["tipo"] = tipo
     if autorizacion_especial is not None:
@@ -279,17 +292,9 @@ def obtener_vehiculo_por_matricula(conn: sqlite3.Connection, matricula: str) -> 
     return Vehiculo.from_row(row) if row else None
 
 
-def listar_vehiculos(
-    conn: sqlite3.Connection, *, solo_activos: bool = True, tipo: TipoVehiculo | None = None
-) -> list[Vehiculo]:
-    condiciones, params = [], []
-    if solo_activos:
-        condiciones.append("activo = 1")
-    if tipo:
-        condiciones.append("tipo = ?")
-        params.append(tipo)
-    where = f" WHERE {' AND '.join(condiciones)}" if condiciones else ""
-    return [Vehiculo.from_row(r) for r in conn.execute(f"SELECT * FROM vehiculos{where} ORDER BY matricula", params)]
+def listar_vehiculos(conn: sqlite3.Connection, *, solo_activos: bool = True) -> list[Vehiculo]:
+    where = " WHERE activo = 1" if solo_activos else ""
+    return [Vehiculo.from_row(r) for r in conn.execute(f"SELECT * FROM vehiculos{where} ORDER BY matricula")]
 
 
 def baja_vehiculo(conn: sqlite3.Connection, vehiculo_id: int) -> Vehiculo:
@@ -305,7 +310,7 @@ def reactivar_vehiculo(conn: sqlite3.Connection, vehiculo_id: int) -> Vehiculo:
 
 def _validar_pin(pin: str) -> str:
     pin = (pin or "").strip()
-    if not (pin.isdigit() and 4 <= len(pin) <= 12):
+    if not (pin.isascii() and pin.isdigit() and 4 <= len(pin) <= 12):  # «²» también es isdigit
         raise FichaError("El PIN debe tener entre 4 y 12 cifras")
     return pin
 
@@ -321,14 +326,14 @@ def crear_usuario(
 ) -> Usuario:
     """El nombre de usuario se guarda en minúsculas; el PIN solo como hash scrypt."""
     login = _requerido("Usuario", usuario).lower()
-    if rol not in ("oficina", "conductor"):
+    if rol not in _ROLES:
         raise FichaError(f"Rol no válido: {rol}")
     id_ = _insertar(
         conn,
         "INSERT INTO usuarios (nombre, usuario, pin_hash, rol, vehiculo_habitual_id, creado_en,"
         " telegram_codigo) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (_requerido("Nombre", nombre), login, hash_pin(_validar_pin(pin)), rol,
-         vehiculo_habitual_id, ahora_iso(), nuevo_codigo_telegram(conn)),
+         _vehiculo_existente(conn, vehiculo_habitual_id), ahora_iso(), nuevo_codigo_telegram(conn)),
         f"Ya existe el usuario {login}",
     )
     return obtener_usuario(conn, id_)
@@ -350,11 +355,11 @@ def actualizar_usuario(
     if usuario is not None:
         campos["usuario"] = _requerido("Usuario", usuario).lower()
     if rol is not None:
-        if rol not in ("oficina", "conductor"):
+        if rol not in _ROLES:
             raise FichaError(f"Rol no válido: {rol}")
         campos["rol"] = rol
     if vehiculo_habitual_id is not None:
-        campos["vehiculo_habitual_id"] = vehiculo_habitual_id
+        campos["vehiculo_habitual_id"] = _vehiculo_existente(conn, vehiculo_habitual_id)
     elif quitar_vehiculo_habitual:
         campos["vehiculo_habitual_id"] = None
     _actualizar(conn, "usuarios", usuario_id, campos, f"Ya existe el usuario {campos.get('usuario')}")
