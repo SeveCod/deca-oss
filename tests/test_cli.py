@@ -307,3 +307,24 @@ def test_serve_con_puerto_fuera_de_rango_lo_dice(
     with pytest.raises(SystemExit) as e:
         cli.main(["serve", "--port", puerto])
     assert e.value.code == 2 and "entre 1 y 65535" in capsys.readouterr().err
+
+
+def test_estado_avisa_si_deca_config_no_existe(
+    entorno: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Antes se ignoraba en silencio. Solo `serve` y `estado` lo dicen: en Docker DECA_CONFIG viene fijada y el
+    fichero no existe hasta pasar `configurar`; un aviso por cron y minuto sería ruido."""
+    monkeypatch.setenv("DECA_CONFIG", str(entorno / "no-existe.env"))
+    assert cli.main(["estado"]) == 0
+    assert "no-existe.env" in caplog.text and "no existe" in caplog.text
+    caplog.clear()
+    assert cli.main(["vigilar"]) == 1 and "no-existe.env" not in caplog.text
+
+
+def test_estado_no_avisa_si_deca_config_existe(
+    entorno: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    entorno.mkdir(parents=True, exist_ok=True)
+    (entorno / "deca.env").write_text("APP_NOMBRE=Prueba\n", encoding="utf-8")
+    monkeypatch.setenv("DECA_CONFIG", str(entorno / "deca.env"))
+    assert cli.main(["estado"]) == 0 and "DECA_CONFIG" not in caplog.text

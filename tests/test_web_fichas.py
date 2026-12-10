@@ -166,17 +166,17 @@ def test_cambio_de_pin_invalido_422(oficina: TestClient, conn: sqlite3.Connectio
 
 
 def test_alta_cargador(oficina: TestClient, conn: sqlite3.Connection) -> None:
-    r = oficina.post("/cargadores/nuevo", data={"razon_social": "Nueva S.L.", "nif": "b-12345674",
+    r = oficina.post("/cargadores/nuevo", data={"razon_social": "Nueva S.L.", "nif": "b-00000059",
                                                 "domicilio": "Calle 1, Vigo", "email": ""})
     assert (r.status_code, r.headers["location"]) == (303, "/cargadores?msg=creado")
     fila = conn.execute("SELECT razon_social, nif, email FROM cargadores WHERE razon_social = 'Nueva S.L.'").fetchone()
-    assert tuple(fila) == ("Nueva S.L.", "B12345674", None)
+    assert tuple(fila) == ("Nueva S.L.", "B00000059", None)
 
 
 @pytest.mark.parametrize("datos", [
-    {"razon_social": "", "nif": "B12345674", "domicilio": "x"},
+    {"razon_social": "", "nif": "B00000059", "domicilio": "x"},
     {"razon_social": "X", "nif": "", "domicilio": "x"},
-    {"razon_social": "X", "nif": "B12345674", "domicilio": ""},
+    {"razon_social": "X", "nif": "B00000059", "domicilio": ""},
 ])
 def test_alta_cargador_invalida_422(oficina: TestClient, conn: sqlite3.Connection, cargador: Cargador,
                                     datos: dict[str, str]) -> None:
@@ -207,7 +207,7 @@ def test_editar_cargador_invalido_422(oficina: TestClient, conn: sqlite3.Connect
 
 def test_editar_cargador_inexistente_404(oficina: TestClient) -> None:
     assert oficina.post("/cargadores/999/editar", data={
-        "razon_social": "X", "nif": "B12345674", "domicilio": "x"}).status_code == 404
+        "razon_social": "X", "nif": "B00000059", "domicilio": "x"}).status_code == 404
 
 
 # ---------------------------------------------------------------- conductor: nada de esto

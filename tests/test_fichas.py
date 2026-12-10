@@ -36,12 +36,12 @@ def test_cargador_alta_edicion_baja(conn: sqlite3.Connection) -> None:
 
 
 def test_cargador_nif_unico(conn: sqlite3.Connection) -> None:
-    fichas.crear_cargador(conn, razon_social="Uno", nif="A11111119", domicilio="X")
+    fichas.crear_cargador(conn, razon_social="Uno", nif="A00000034", domicilio="X")
     with pytest.raises(fichas.DuplicadoError):
-        fichas.crear_cargador(conn, razon_social="Dos", nif="a-11111119", domicilio="Y")
-    otro = fichas.crear_cargador(conn, razon_social="Tres", nif="A22222228", domicilio="Z")
+        fichas.crear_cargador(conn, razon_social="Dos", nif="a-00000034", domicilio="Y")
+    otro = fichas.crear_cargador(conn, razon_social="Tres", nif="A00000042", domicilio="Z")
     with pytest.raises(fichas.DuplicadoError):
-        fichas.actualizar_cargador(conn, otro.id, nif="A11111119")
+        fichas.actualizar_cargador(conn, otro.id, nif="A00000034")
 
 
 def test_cargador_campos_obligatorios(conn: sqlite3.Connection) -> None:
@@ -143,7 +143,7 @@ def test_cargador_con_nif_espanol_mal_escrito_no_se_guarda(conn: sqlite3.Connect
         fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif=nif, domicilio="Calle Ejemplo 1, Vigo")
 
 
-@pytest.mark.parametrize("nif", ["B00000026", "12345678Z", "X0000000T", "PT500000000", "FR00000000000"])
+@pytest.mark.parametrize("nif", ["B00000026", "00000000T", "X0000000T", "PT500000000", "FR00000000000"])
 def test_cargador_con_nif_valido_o_extranjero_se_guarda(conn: sqlite3.Connection, nif: str) -> None:
     c = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif=nif, domicilio="Calle Ejemplo 1, Vigo")
     assert c.nif == nif
