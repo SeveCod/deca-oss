@@ -245,6 +245,17 @@ def buscar(
 ESTADOS_SUGERENCIAS: tuple[EstadoDeca, ...] = ("generado", "en_ruta", "entregado", "sustituido")
 
 
+def del_conductor(conn: sqlite3.Connection, conductor_id: int, hoy: date) -> list[Deca]:
+    """Lo que un conductor lleva entre manos, igual en la web y en el bot: sus DeCA emitidos de hoy (también
+    anulados o entregados) y los que siguen abiertos (generados o en ruta) de cualquier otro día, por ejemplo
+    uno de ayer sin cerrar o uno de mañana. Cronológico. Los borradores no: no son documentos."""
+    de_hoy = [d for d in buscar(conn, desde=hoy, hasta=hoy, conductor_id=conductor_id)
+              if d.estado not in ("borrador", "sustituido")]
+    abiertos = [d for estado in ("generado", "en_ruta")
+                for d in buscar(conn, estado=estado, conductor_id=conductor_id) if d.fecha_transporte != hoy]
+    return sorted(de_hoy + abiertos, key=lambda d: (d.fecha_transporte, d.id))
+
+
 def _lugares(conn: sqlite3.Connection, columna: str, limite: int) -> list[str]:
     """Valores distintos de ``envios.<columna>`` en DeCA confirmados, agrupando sin distinguir
     mayúsculas ni espacios de los extremos. Frecuencia = nº de DeCA distintos (por ``numero``, para

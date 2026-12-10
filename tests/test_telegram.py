@@ -8,6 +8,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -575,3 +576,28 @@ def test_un_aviso_encolado_se_deshace_con_su_transaccion(conn: sqlite3.Connectio
     with transaccion(conn):
         notificaciones.encolar(conn, activo, "generado", [(None, "100")])
     assert conn.execute("SELECT COUNT(*) FROM notificaciones").fetchone()[0] == 1
+
+
+def test_hoy_del_bot_y_pantalla_del_conductor_ensenan_los_mismos_decas(
+    client: TestClient, conn: sqlite3.Connection, settings: Settings,  # noqa: F811
+    hacer_form: Callable[..., DecaForm], oficina: Usuario, lucia: Usuario,
+) -> None:
+    """Antes el bot no enseñaba un DeCA generado hoy para mañana ni uno de ayer sin marcar en ruta; la web sí."""
+    hoy = hoy_madrid(settings)
+
+    def emitir(dias: int) -> Deca:
+        form = hacer_form(fecha_transporte=hoy + timedelta(days=dias), conductor_id=lucia.id)
+        return decas.generar(conn, settings, decas.crear_borrador(conn, form, oficina, settings).id, oficina)
+
+    de_hoy, manana, ayer = emitir(0), emitir(1), emitir(-1)
+    en_ruta = emitir(-2)
+    decas.marcar_en_ruta(conn, en_ruta.id, oficina)
+    entregado = emitir(-3)
+    conn.execute("UPDATE decas SET estado = 'entregado' WHERE id = ?", (entregado.id,))
+    esperados = [en_ruta.id, ayer.id, de_hoy.id, manana.id]  # cronológico
+    assert [d.id for d in telegram.decas_de_hoy(conn, settings, lucia)] == esperados
+    assert [d.id for d in decas.del_conductor(conn, lucia.id, hoy)] == esperados
+    r = client.post("/login", data={"usuario": lucia.usuario, "pin": "5678"})
+    assert r.status_code == 303
+    pagina = client.get("/conductor").text
+    assert all(d.numero in pagina for d in (de_hoy, manana, ayer, en_ruta)) and entregado.numero not in pagina
