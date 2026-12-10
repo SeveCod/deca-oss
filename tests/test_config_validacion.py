@@ -83,3 +83,21 @@ def test_base_url_es_un_origen_sin_ruta(url: str) -> None:
         Settings(_env_file=None, base_url=url)
     assert Settings(_env_file=None, base_url="https://deca.example.com/").base_url
     assert Settings(_env_file=None, openrouter_base_url="https://openrouter.ai/api/v1").openrouter_base_url
+
+
+def test_deca_config_que_no_existe_avisa(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Antes se ignoraba en silencio: la app arrancaba con los valores por defecto sin decir por qué."""
+    monkeypatch.setenv("DECA_CONFIG", str(tmp_path / "no-existe.env"))
+    Settings()
+    assert "no-existe.env" in caplog.text and "no existe" in caplog.text
+
+
+def test_deca_config_que_existe_no_avisa(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    fichero = tmp_path / "deca.env"
+    fichero.write_text("APP_NOMBRE=Prueba\n", encoding="utf-8")
+    monkeypatch.setenv("DECA_CONFIG", str(fichero))
+    assert Settings().app_nombre == "Prueba" and "DECA_CONFIG" not in caplog.text
