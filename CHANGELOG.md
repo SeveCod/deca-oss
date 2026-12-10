@@ -54,6 +54,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - `releer-tercero --id A B …` sigue con el resto si uno falla (purgado, inexistente, sin PDF) y sale con 1.
 
 ### Corregido
+- `/hoy` del bot enseña al conductor lo mismo que su pantalla de la web: también un DeCA generado para mañana o
+  uno de otro día que sigue generado sin marcar en ruta (antes solo los «en ruta» de días anteriores).
 - `serve --port` fuera de 1–65535 sale con un mensaje claro en vez del traceback de uvicorn (y `--port 0` ya no
   arranca en un puerto al azar).
 - `configurar` comprueba el PIN y el usuario de oficina antes de escribir el fichero: con un PIN no válido o
