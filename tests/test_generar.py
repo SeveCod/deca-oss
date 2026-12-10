@@ -312,3 +312,17 @@ def test_modificar_tampoco_deja_meter_un_albaran_de_otro_deca_vivo(
     v2 = decas.modificar(conn, settings, a.id, hacer_form(envios=_con_albaran("GPZ/1"), observaciones="x"),
                          "Cambio", usuario_oficina)
     assert v2.version == 2
+
+
+@pytest.mark.parametrize(("zona", "nota"), [
+    ("Europe/Madrid", "Horas en horario peninsular (Europe/Madrid)."),
+    ("Atlantic/Canary", "Horas en horario de Canarias (Atlantic/Canary)."),
+])
+def test_la_nota_de_horas_dice_la_zona_configurada(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario, hacer_form: Callable[..., DecaForm],
+    zona: str, nota: str,
+) -> None:
+    s = settings.model_copy(update={"zona_horaria": zona})
+    b = decas.crear_borrador(conn, hacer_form(), usuario_oficina, s)
+    d = decas.generar(conn, s, b.id, usuario_oficina)
+    assert nota in _texto(_pdf(s, d))
