@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from collections.abc import Iterator
 
 import httpcore
@@ -87,3 +88,47 @@ def test_descargar_pdf_conecta_a_la_ip_validada_y_no_al_nombre(monkeypatch: pyte
     with pytest.raises(terceros.DescargaFallida):
         terceros.descargar_pdf("https://pdf.ejemplo.com/x.pdf", settings)
     assert destinos == ["93.184.216.34"]
+
+
+class _GoteoDeCabeceras(httpcore.NetworkStream):
+    """Servidor falso que responde la línea de estado y gotea cabeceras un byte cada 50 ms (y, para no colgar el
+    test si nada lo corta, cierra a los 3 s)."""
+
+    def __init__(self) -> None:
+        self.inicio = time.monotonic()
+        self.pendiente = b"HTTP/1.1 200 OK\r\n"
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        if time.monotonic() - self.inicio > 3:
+            return b""
+        if timeout is not None and timeout < 0.05:
+            time.sleep(max(timeout, 0))
+            raise httpcore.ReadTimeout("timeout")
+        time.sleep(0.05)
+        if self.pendiente:
+            trozo, self.pendiente = self.pendiente, b""
+            return trozo
+        return b"X"
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+    def start_tls(self, ssl_context, server_hostname=None, timeout=None):  # type: ignore[no-untyped-def]
+        return self
+
+    def get_extra_info(self, info: str) -> None:
+        return None
+
+
+def test_cabeceras_goteadas_se_cortan_por_el_plazo_total(monkeypatch: pytest.MonkeyPatch, settings) -> None:
+    """El plazo total cuenta desde la conexión, no desde el cuerpo: goteando las cabeceras no se alarga."""
+    monkeypatch.setattr(terceros, "_direcciones", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(terceros, "PLAZO_TOTAL_DESCARGA_S", 0.4)
+    monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", lambda *a, **k: _GoteoDeCabeceras())
+    inicio = time.monotonic()
+    with pytest.raises(terceros.DescargaFallida, match="tiempo agotado"):
+        terceros.descargar_pdf("https://pdf.ejemplo.com/x.pdf", settings)
+    assert time.monotonic() - inicio < 1.5
