@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from conftest import sobre_openrouter
 from conftest_web import client, login  # noqa: F401  (fixtures)
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -26,6 +27,7 @@ from deca.extraccion import ExtraccionResult
 from deca.models import Cargador, Usuario
 from deca.services import captura, decas, fichas
 from deca.web.routes_decas import hoy_madrid
+from tests.conftest import OPENROUTER_FALSO
 
 URL_OPENROUTER = "https://openrouter.test/api/v1/chat/completions"
 
@@ -42,9 +44,7 @@ ALBARANES: dict[int, dict[str, str]] = {
 
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
-    return settings.model_copy(update={
-        "openrouter_api_key": "sk-or-prueba", "openrouter_base_url": "https://openrouter.test/api/v1",
-    })
+    return settings.model_copy(update=OPENROUTER_FALSO)
 
 
 def _jpeg(gris: int) -> bytes:
@@ -59,12 +59,12 @@ def _responder(request: httpx.Request) -> httpx.Response:
     gris = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).getpixel((0, 0))[0]
     datos = ALBARANES[min(ALBARANES, key=lambda g: abs(g - gris))]
     campos: dict[str, Any] = {c: {"valor": v, "confianza": "alta"} for c, v in datos.items()}
-    campos |= {"destino": {"valor": "PIENOR, Fontelo", "confianza": "media"},
-               "cargador_texto": {"valor": "PIENSOS DEL NORTE", "confianza": "baja"},
+    campos |= {"destino": {"valor": "PIEJEM, Fontelo", "confianza": "media"},
+               "cargador_texto": {"valor": "PIENSOS EJEMPLO", "confianza": "baja"},
                "fecha": {"valor": None, "confianza": "baja"}, "notas": None}
     if datos["numero_albaran"] == "26A000123":
         campos["naturaleza"]["confianza"] = "baja"
-    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(campos)}}]})
+    return httpx.Response(200, json=sobre_openrouter(campos))
 
 
 def _texto_pdf(ruta: Path) -> str:
@@ -177,13 +177,13 @@ def test_regla_de_destino_del_vehiculo_en_cada_movimiento(
     conn: sqlite3.Connection, settings: Settings, cargador: Cargador,
 ) -> None:
     veh = fichas.crear_vehiculo(conn, matricula="4521BBB", tipo="tractora", cargador_defecto_id=cargador.id,
-                                destino_defecto="PIENOR, Outeiro s/n, Fontelo")
+                                destino_defecto="PIEJEM, Outeiro s/n, Fontelo")
     marcos = fichas.crear_usuario(conn, nombre="Marcos", usuario="marcos", pin="4444", rol="conductor",
                                vehiculo_habitual_id=veh.id)
     sin_clave = settings.model_copy(update={"openrouter_api_key": None})
     res = captura.crear_borrador_desde_fotos(conn, sin_clave, marcos, [_jpeg(10), _jpeg(200)])
     _, envios, _ = decas.obtener(conn, res.borrador.id)
-    assert [e.destino for e in envios] == ["PIENOR, Outeiro s/n, Fontelo"] * 2
+    assert [e.destino for e in envios] == ["PIEJEM, Outeiro s/n, Fontelo"] * 2
 
 
 def test_regla_de_destino_no_pisa_el_destino_leido_al_crear_ni_al_adjuntar(
@@ -197,18 +197,18 @@ def test_regla_de_destino_no_pisa_el_destino_leido_al_crear_ni_al_adjuntar(
         res = captura.crear_borrador_desde_fotos(conn, settings, marcos, [_jpeg(10)])
         res2 = captura.adjuntar_foto_a_borrador(conn, settings, marcos, res.borrador.id, _jpeg(240))
     _, envios, _ = decas.obtener(conn, res.borrador.id)
-    assert [e.destino for e in envios] == ["PIENOR, Fontelo"] * 2  # el leído en cada albarán
+    assert [e.destino for e in envios] == ["PIEJEM, Fontelo"] * 2  # el leído en cada albarán
     assert not res.destino_regla and not res2.destino_regla
 
 
 def test_destino_leido_igual_al_de_la_regla_no_se_anuncia_como_regla(
     conn: sqlite3.Connection, settings: Settings, cargador: Cargador,
 ) -> None:
-    veh = fichas.crear_vehiculo(conn, matricula="4521BBB", tipo="tractora", destino_defecto="PIENOR, Fontelo")
+    veh = fichas.crear_vehiculo(conn, matricula="4521BBB", tipo="tractora", destino_defecto="PIEJEM, Fontelo")
     marcos = fichas.crear_usuario(conn, nombre="Marcos", usuario="marcos", pin="4444", rol="conductor",
                                vehiculo_habitual_id=veh.id)
     with respx.mock(assert_all_called=True) as mock:
-        mock.post(URL_OPENROUTER).mock(side_effect=_responder)  # lee «PIENOR, Fontelo», igual que la regla
+        mock.post(URL_OPENROUTER).mock(side_effect=_responder)  # lee «PIEJEM, Fontelo», igual que la regla
         res = captura.crear_borrador_desde_fotos(conn, settings, marcos, [_jpeg(10)])
         res2 = captura.adjuntar_foto_a_borrador(conn, settings, marcos, res.borrador.id, _jpeg(240))
     assert not res.destino_regla and not res2.destino_regla

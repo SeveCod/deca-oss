@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 
 from deca import db
-from deca.config import PLACEHOLDER, Settings, escribir_privado
+from deca.config import PLACEHOLDER, Settings, es_origen, escribir_privado, url_http_valida
 from deca.models import normalizar_nif
 
 log = logging.getLogger("deca.configurar")
@@ -77,8 +77,10 @@ def validar_nif(valor: str) -> str:
 
 def validar_base_url(valor: str) -> str:
     v = validar_texto("BASE_URL", valor).rstrip("/")
-    if not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", v):
+    if not url_http_valida(v):
         raise ConfigError(f"BASE_URL tiene que empezar por https:// (o http:// en local): «{valor}»")
+    if not es_origen(v):
+        raise ConfigError(f"BASE_URL es solo el origen, sin ruta (https://deca.example.com): «{valor}»")
     return v
 
 
@@ -255,6 +257,11 @@ def ejecutar(
                 usuario_bot = usuario_bot.strip().lstrip("@")
                 if not _RE_USUARIO_BOT.fullmatch(usuario_bot):
                     raise ConfigError(f"Usuario de bot no válido: «{usuario_bot}»")
+                actual_bot = actuales.get("TELEGRAM_BOT_USERNAME", "").strip()
+                if _configurado(actual_bot) and usuario_bot != actual_bot and not args.forzar:
+                    raise ConfigError(
+                        f"TELEGRAM_BOT_USERNAME ya está configurada en {ruta}; usa --forzar para cambiarla"
+                    )
                 nuevos["TELEGRAM_BOT_USERNAME"] = usuario_bot
             secreto = actuales.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
             if len(secreto) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", secreto):

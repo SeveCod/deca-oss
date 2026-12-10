@@ -44,7 +44,7 @@ def api() -> Iterator[respx.MockRouter]:
 
 @pytest.fixture
 def celia(conn: sqlite3.Connection) -> Usuario:
-    return fichas.crear_usuario(conn, nombre="Celia D.", usuario="celia", pin="5678", rol="conductor")
+    return fichas.crear_usuario(conn, nombre="Celia Ejemplo", usuario="celia", pin="5678", rol="conductor")
 
 
 def _borrador(conn: sqlite3.Connection, settings: Settings, celia: Usuario, cargador_id: int) -> int:
@@ -113,7 +113,7 @@ def test_reintentos_de_una_persona_avisan_aunque_la_lectura_funcione(
 ) -> None:
     _fotos(conn, settings, celia, cargador, [5, 4, 3], LEIDA)
     enviados = vigilancia.vigilar(conn, settings, AHORA)
-    assert len(enviados) == 1 and "Celia D." in enviados[0]
+    assert len(enviados) == 1 and "Celia Ejemplo" in enviados[0]
 
 
 def test_un_album_en_un_solo_borrador_no_es_reintento(

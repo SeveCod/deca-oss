@@ -17,6 +17,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 import respx
+from conftest import sobre_openrouter
 from conftest_web import client  # noqa: F401  (fixture)
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -47,7 +48,7 @@ def settings(settings: Settings) -> Settings:
 
 @pytest.fixture
 def lucia(conn: sqlite3.Connection) -> Usuario:
-    u = fichas.crear_usuario(conn, nombre="Lucía R.", usuario="lucia", pin="5678", rol="conductor")
+    u = fichas.crear_usuario(conn, nombre="Lucía Ejemplo", usuario="lucia", pin="5678", rol="conductor")
     return fichas.vincular_telegram(conn, u.id, CHAT_LUCIA)
 
 
@@ -75,12 +76,12 @@ def _modelo(**cambios: Any) -> httpx.Response:
         "destino": {"valor": "Polígono A Granxa, O Porriño", "confianza": "media"},
         "naturaleza": {"valor": "Bobinas de acero", "confianza": "alta"},
         "peso_kg": {"valor": "24500", "confianza": "baja"},
-        "cargador_texto": {"valor": "CONSERVAS DEL ATLANTICO, SA", "confianza": "media"},
+        "cargador_texto": {"valor": "CONSERVAS EJEMPLO, SA", "confianza": "media"},
         "fecha": {"valor": "2026-10-05", "confianza": "alta"},
         "notas": None,
     }
     campos.update(cambios)
-    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(campos)}}]})
+    return httpx.Response(200, json=sobre_openrouter(campos))
 
 
 class Red:
@@ -159,7 +160,7 @@ def test_foto_de_conductor_crea_borrador_y_responde(
     assert "Destino: Polígono A Granxa, O Porriño (media)" in texto
     assert "Naturaleza: Bobinas de acero (alta)" in texto
     assert "Peso: 24.500 kg (baja)" in texto and "Fecha: 05/10/2026 (alta)" in texto
-    assert "Cargador sugerido: Conservas del Atlántico S.A. (media)" in texto
+    assert "Cargador sugerido: Conservas Ejemplo S.A. (media)" in texto
     assert f'<a href="https://deca.test/decas/{deca.id}/editar">Revisa y genera el DeCA en la app</a>' in texto
     assert "Aviso" not in texto
     assert TOKEN not in caplog.text
@@ -169,9 +170,9 @@ def test_documento_png_de_oficina_con_regla_del_vehiculo(
     client: TestClient, red: Red, conn: sqlite3.Connection, cargador: Cargador,  # noqa: F811
     oficina: Usuario,
 ) -> None:
-    otro = fichas.crear_cargador(conn, razon_social="Piensos del Norte S.A.", nif="A36000001", domicilio="Fontelo")
+    otro = fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="A00000001", domicilio="Fontelo")
     veh = fichas.crear_vehiculo(conn, matricula="2222BBB", tipo="tractora", cargador_defecto_id=otro.id,
-                                destino_defecto="PIENOR, Fontelo")
+                                destino_defecto="PIEJEM, Fontelo")
     fichas.actualizar_usuario(conn, oficina.id, vehiculo_habitual_id=veh.id)
     red.openrouter.return_value = _modelo(destino={"valor": None, "confianza": "baja"})  # la regla rellena
     red.archivos["doc"] = _png()
@@ -180,11 +181,11 @@ def test_documento_png_de_oficina_con_regla_del_vehiculo(
 
     [foto] = _fotos(conn)
     deca, envios, _ = decas.obtener(conn, foto["deca_id"])
-    assert deca.conductor_id is None and deca.cargador_id == otro.id and envios[0].destino == "PIENOR, Fontelo"
+    assert deca.conductor_id is None and deca.cargador_id == otro.id and envios[0].destino == "PIEJEM, Fontelo"
     [texto] = red.textos()
     assert "Borrador creado" in texto and f"/decas/{deca.id}/editar" in texto
-    assert "Destino: PIENOR, Fontelo (regla del vehículo)" in texto
-    assert "Cargador: Piensos del Norte S.A. (regla del vehículo)" in texto
+    assert "Destino: PIEJEM, Fontelo (regla del vehículo)" in texto
+    assert "Cargador: Piensos Ejemplo S.A. (regla del vehículo)" in texto
 
 
 def test_chat_no_vinculado_recibe_instrucciones_sin_descarga(
@@ -309,7 +310,7 @@ def test_album_no_pisa_lo_editado_por_una_persona(
     assert despues.fecha_transporte == deca.fecha_transporte
     assert "Albarán 2 añadido al borrador" in red.textos()[-1]
     # El bot anuncia el cargador que eligió la persona, no el que sugiere la foto nueva
-    assert "Cargador: Conservas del Atlántico S.A. (elegido en la app)" in red.textos()[-1]
+    assert "Cargador: Conservas Ejemplo S.A. (elegido en la app)" in red.textos()[-1]
     assert "Bouzas S.L." not in red.textos()[-1]
 
 
@@ -317,12 +318,12 @@ def test_album_la_confianza_del_cargador_es_la_de_la_fusion(
     client: TestClient, red: Red, conn: sqlite3.Connection, cargador: Cargador, lucia: Usuario,  # noqa: F811
 ) -> None:
     red.openrouter.side_effect = [
-        _modelo(cargador_texto={"valor": "CONSERVAS DEL ATLANTICO, SA", "confianza": "alta"}),
+        _modelo(cargador_texto={"valor": "CONSERVAS EJEMPLO, SA", "confianza": "alta"}),
         _modelo(cargador_texto={"valor": None, "confianza": "baja"}),
     ]
     _webhook(client, _foto(red, "f1", _jpeg((10, 10, 10)), media_group_id="G7"), CHAT_LUCIA)
     _webhook(client, _foto(red, "f2", _jpeg((250, 250, 250)), media_group_id="G7"), CHAT_LUCIA)
-    assert "Cargador sugerido: Conservas del Atlántico S.A. (alta)" in red.textos()[-1]
+    assert "Cargador sugerido: Conservas Ejemplo S.A. (alta)" in red.textos()[-1]
 
 
 def test_foto_repetida_del_album_no_duplica_el_movimiento(

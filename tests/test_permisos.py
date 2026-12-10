@@ -5,22 +5,15 @@ Cada test nació de un hallazgo reproducido; si alguno se cae, se ha reabierto u
 
 from __future__ import annotations
 
-import io
 import re
 import sqlite3
 
 from conftest_web import client, login  # noqa: F401
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from deca.models import Cargador
 from deca.services import fichas
-
-
-def _jpeg() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (800, 600), (230, 230, 230)).save(buf, format="JPEG")
-    return buf.getvalue()
+from tests.conftest import jpeg
 
 
 def _id(loc: str) -> int:
@@ -39,7 +32,7 @@ def _form(cargador_id: int, foto_id: str = "") -> dict[str, object]:
 
 
 def _borrador_con_foto(client: TestClient, conn: sqlite3.Connection) -> tuple[int, int]:  # noqa: F811
-    deca_id = _id(client.post("/decas/nuevo/foto", files={"fotos": ("a.jpg", _jpeg(), "image/jpeg")})
+    deca_id = _id(client.post("/decas/nuevo/foto", files={"fotos": ("a.jpg", jpeg(), "image/jpeg")})
                   .headers["location"])
     foto_id = conn.execute("SELECT id FROM fotos WHERE deca_id = ?", (deca_id,)).fetchone()[0]
     return deca_id, foto_id

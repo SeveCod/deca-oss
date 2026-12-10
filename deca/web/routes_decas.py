@@ -19,12 +19,12 @@ regla al cambiar de tractora sin pisar una elección manual (``static/app.js``).
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
@@ -141,14 +141,14 @@ def _leer_formulario(datos: FormData, usuario: Usuario) -> tuple[Valores, DecaFo
         autorizacion_especial=texto(datos, "autorizacion_especial"),
         observaciones=texto(datos, "observaciones"),
         motivo=texto(datos, "motivo"),
-        ultima_foto=int(texto(datos, "ultima_foto")) if texto(datos, "ultima_foto").isdigit() else None,
+        ultima_foto=id_o_none(texto(datos, "ultima_foto")),
     )
     v.cargador_id = id_o_none(texto(datos, "cargador_id"))
     if v.cargador_id is None:
         errores.append("Elige el cargador contractual de la lista")
-    conductor = texto(datos, "conductor_id")
-    if usuario.rol == "oficina" and conductor.isdigit():
-        v.conductor_id = int(conductor)
+    conductor = id_o_none(texto(datos, "conductor_id"))
+    if usuario.rol == "oficina" and conductor is not None:
+        v.conductor_id = conductor
 
     columnas = {c: _lista(datos, f"envio_{c}") for c in _CAMPOS_ENVIO}
     n = max((len(c) for c in columnas.values()), default=0)
@@ -210,8 +210,10 @@ def _contexto_form(
 ) -> dict[str, Any]:
     cargadores = fichas.listar_cargadores(conn)
     if v.cargador_id and all(c.id != v.cargador_id for c in cargadores):
-        # Un cargador dado de baja que ya estaba en el DeCA sigue apareciendo para no perderlo
-        cargadores.append(fichas.obtener_cargador(conn, v.cargador_id))
+        # Un cargador dado de baja que ya estaba en el DeCA sigue apareciendo para no perderlo (uno que no
+        # existe llega de un formulario manipulado: ya lo dice el error de validación)
+        with contextlib.suppress(fichas.FichaNoEncontrada):
+            cargadores.append(fichas.obtener_cargador(conn, v.cargador_id))
     vehiculos = fichas.listar_vehiculos(conn)
     confianza: dict[str, str] = {}
     if extraccion is not None and extraccion.error is None:
@@ -273,7 +275,7 @@ def _contexto_form(
 
 def _pintar_form(
     request: Request, conn: sqlite3.Connection, settings: Settings, usuario: Usuario, deca: Deca,
-    v: Valores, *, modo: str, errores: list[str] | None = None, status_code: int = 200,
+    v: Valores, *, modo: str, errores: list[str] | None = None,
 ) -> Response:
     extraccion, hay_fotos, lecturas = (None, False, None)
     if modo == "editar":
@@ -282,7 +284,7 @@ def _pintar_form(
     ctx = _contexto_form(conn, settings, usuario, deca, v, modo=modo, errores=errores,
                          extraccion=extraccion, hay_fotos=hay_fotos, lecturas=lecturas)
     plantilla = "decas/form.html"
-    return render(request, plantilla, ctx, status_code=422 if errores else status_code, usuario=usuario)
+    return render(request, plantilla, ctx, status_code=422 if errores else 200, usuario=usuario)
 
 
 # ---------------------------------------------------------------- listado y alta
@@ -306,11 +308,12 @@ def listado(
                 aviso_fechas = True
     if q.get("matricula", "").strip():
         filtros["matricula"] = q["matricula"].strip()
-    if q.get("cargador_id", "").isdigit():
-        filtros["cargador_id"] = int(q["cargador_id"])
+    if (cargador_id := id_o_none(q.get("cargador_id", ""))) is not None:
+        filtros["cargador_id"] = cargador_id
     if q.get("estado") in ESTADOS:
         filtros["estado"] = q["estado"]
-    limite = int(q["limite"]) if q.get("limite", "").isdigit() else LIMITE_LISTADO
+    limite = id_o_none(q.get("limite", ""))
+    limite = LIMITE_LISTADO if limite is None else limite
     limite = max(1, min(limite, 1000))
     if usuario.rol == "conductor":
         filtros["conductor_id"] = usuario.id
@@ -452,7 +455,7 @@ def editar_form(
         if regla.cargador_id is not None:
             cargador_id = regla.cargador_id  # la regla del vehículo cuenta como elección
         else:
-            extraccion, _ = captura.extraccion_de_fotos(conn, deca_id)
+            extraccion = captura.extraccion_de_fotos(conn, deca_id)
             sugerido = None
             if extraccion is not None and extraccion.error is None:
                 sugerido = sugerir_cargador(extraccion.cargador_texto.valor, fichas.listar_cargadores(conn))
@@ -675,8 +678,7 @@ def foto(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     _obtener_visible(conn, deca_id, usuario)
-    ruta = Path(decas.ruta_foto(conn, deca_id, foto_id))
-    ruta = ruta if ruta.is_absolute() else settings.data_dir / ruta
+    ruta = settings.data_dir / decas.ruta_foto(conn, deca_id, foto_id)  # relativa a DATA_DIR
     if not ruta.is_file():
         raise decas.NoEncontrado(f"fichero de la foto {foto_id}")
     return FileResponse(ruta, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})

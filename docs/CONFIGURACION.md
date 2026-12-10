@@ -12,23 +12,30 @@ directorio de trabajo o, si está definida, en el fichero de `DECA_CONFIG` (la i
 
 Reglas generales:
 
-- Sin comillas. Cuidado con `$`: seguido de letras o `{` lo sustituyen por una variable tanto Docker Compose
-  (`env_file`) como el lector del `.env` de la app (`${…}`). Un `$` al final de una regex llega intacto
+- Sin comillas. Cuidado con `$`: Docker Compose (`env_file`) sustituye por una variable un `$` seguido de letras
+  o de `{`; el lector del `.env` de la app, solo `${…}` (`$HOME` llega tal cual). Un `$` al final de una regex llega intacto
   (comprobado con compose y con el `.env`). En compose, `$$` da un `$` literal.
 - En expresiones regulares usa `[0-9]` en vez de `\d`: con compose y con el `.env` de la app la barra llega
   intacta (comprobado), pero no se ha verificado cómo la trata `EnvironmentFile` de systemd.
 - `PESO_MAX_CARGA_KG=` vacía equivale a no definirla. El resto de variables numéricas no pueden quedar vacías (impiden arrancar): coméntalas para usar su valor por defecto.
-- Tras cambiar el `.env`, reinicia la app (`systemctl restart deca` o `docker compose up -d`).
+- La app no arranca, y nombra la variable, si una URL (`BASE_URL`, `OPENROUTER_BASE_URL`, `TELEGRAM_API_BASE`) no
+  empieza por `https://` o `http://` o no se puede analizar, si `BASE_URL` lleva ruta (es solo el origen), si `ZONA_HORARIA` no existe, o si `SESION_DIAS`, un
+  `*_TIMEOUT_S`, `OPENROUTER_TIMEOUT_PRINCIPAL_S`, `OPENROUTER_PRESUPUESTO_S` o `PESO_MAX_CARGA_KG` no es mayor
+  que 0, si `TELEGRAM_OFICINA_ESPERA_MIN` u `ORIGINALES_MAX` es negativo o si `COHERENCIA_UMBRAL_SIMILITUD` no
+  está entre 0 y 1.
+- Tras cambiar la configuración, reinicia la app: `systemctl restart deca`; con Docker, `docker compose restart` si
+  cambiaste `/data/deca.env` (el del asistente) y `docker compose up -d` si cambiaste el `.env` junto a
+  `docker-compose.yml` (o `DECA_ENV_FILE`): `restart` no vuelve a leer ese fichero.
 
 ## Básicas
 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
 | `SECRET_KEY` | `cambia-esta-clave-en-produccion` | Firma las cookies de sesión (mín. 16 caracteres). Si falta o es una clave de ejemplo (son públicas), la app genera una aleatoria en el primer arranque y la guarda en `DATA_DIR/secret_key` (600); cópiala en las copias de seguridad o las sesiones caducarán al restaurar. Genera una con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
-| `BASE_URL` | `http://127.0.0.1:8010` | Origen público **exacto** con el que se abre la app, sin barra final (`https://deca.example.com`). Va dentro del QR de cada PDF y se compara con la cabecera `Origin` de cada POST: si no coincide con lo que ve el navegador, todos los formularios dan 403. Con `https://`, la cookie de sesión lleva `Secure` y no funciona por `http`. |
+| `BASE_URL` | `http://127.0.0.1:8010` | Origen público **exacto** con el que se abre la app, sin barra final (`https://deca.example.com`). Va dentro del QR de cada PDF y se compara con la cabecera `Origin` de cada POST que no traiga `Sec-Fetch-Site` (los navegadores solo la mandan por `https://` o a `localhost`; por `http://` a otra máquina cuenta `Origin`): un `Origin` distinto da 403, así que, si no coincide con lo que ve el navegador, los formularios pueden dar 403. Con `https://`, la cookie de sesión lleva `Secure` y no funciona por `http`. |
 | `DATA_DIR` | `data` | Carpeta de datos: `deca.sqlite`, `pdf/` (archivo), `public/` (PDF servidos), `fotos/`, `terceros/`… Con Docker, `docker-compose.yml` la fija en `/data`. |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP (o lista separada por comas) del proxy inverso cuyas cabeceras `X-Forwarded-*` acepta `python -m deca serve`. Cambia la IP del cliente que ven los logs y el freno del login (límite por usuario e IP; con la IP del proxy equivale al límite por usuario). Las URL se construyen siempre con `BASE_URL`. Con nginx en la misma máquina, `127.0.0.1`; con Docker, la puerta de enlace de la red del contenedor (la IP que aparece en los logs de acceso, p. ej. `172.18.0.1`). La unidad systemd de ejemplo **no** lo lee: arranca uvicorn con `--forwarded-allow-ips 127.0.0.1` fijo en `ExecStart`; si el proxy está en otra máquina, cámbialo ahí. |
-| `APP_NOMBRE` | `DeCA` | Nombre de la app en la interfaz web, la API y la línea de comandos. |
+| `APP_NOMBRE` | `DeCA` | Nombre de la app en la interfaz web (títulos y cabecera). |
 | `SESION_DIAS` | `7` | Duración de la cookie de sesión. |
 | `ZONA_HORARIA` | `Europe/Madrid` | Zona de presentación de fechas. En la BD todo se guarda en UTC. |
 
@@ -56,10 +63,10 @@ a mano.
 | `OPENROUTER_MODEL` | `google/gemini-3.6-flash` | Modelo con visión y salida JSON estructurada que lee la foto. |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Punto de acceso de la API (cámbialo solo para pruebas). |
 | `OPENROUTER_REASONING_EFFORT` | `minimal` | Esfuerzo de razonamiento (`reasoning.effort`) al leer la foto; vacío = el del modelo. Si el proveedor lo rechaza, la lectura se repite una vez sin él. |
-| `OPENROUTER_TIMEOUT_S` | `60` | Tiempo máximo de la lectura cuando no hay modelo de respaldo. |
+| `OPENROUTER_TIMEOUT_S` | `60` | Tiempo máximo de la lectura de la foto cuando no hay modelo de respaldo, y siempre de la lectura del PDF de un DeCA ajeno. |
 | `OPENROUTER_MODEL_RESPALDO` | vacío | Modelo para reintentar ante un fallo transitorio; vacío = sin reintento. |
 | `OPENROUTER_TIMEOUT_PRINCIPAL_S` | `30` | Con respaldo: tiempo máximo del primer intento. |
-| `OPENROUTER_PRESUPUESTO_S` | `80` | Con respaldo: tiempo total de los dos intentos. Mantenlo por debajo del `proxy_read_timeout` del proxy (90 s en el vhost de ejemplo). |
+| `OPENROUTER_PRESUPUESTO_S` | `80` | Tiempo total para leer las fotos de una subida, haya respaldo o no (con respaldo, los dos intentos caben en él); `OPENROUTER_TIMEOUT_S` por encima de este valor no tiene efecto en la lectura de la foto. Mantenlo por debajo del `proxy_read_timeout` del proxy (90 s en el vhost de ejemplo). |
 | `EXTRACCION_PISTAS` | vacío | Texto libre que se añade al final del prompt de visión con pistas de los albaranes de tus cargadores habituales (dónde va el peso, cómo es el nº de albarán…). Vacío = solo el prompt genérico. |
 
 Todas las peticiones a OpenRouter van con `provider.zdr = true` (solo proveedores con retención cero).
@@ -69,7 +76,7 @@ Todas las peticiones a OpenRouter van con `provider.zdr = true` (solo proveedore
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
 | `OPENROUTER_MODEL_TEXTO` | `google/gemini-3.6-flash` | Modelo de **solo texto** que lee el texto extraído del PDF de un DeCA ajeno. La decisión final la toma una validación determinista, no el modelo. |
-| `IMPORTACION_TIMEOUT_S` | `15` | Tiempo máximo de la descarga del PDF ajeno. |
+| `IMPORTACION_TIMEOUT_S` | `15` | Tiempo máximo de cada conexión o lectura al descargar el PDF ajeno; la descarga entera está limitada a 30 s. |
 | `ALBARAN_DECA_PAPEL_REGEX` | vacío | Expresión regular (p. ej. `^ABC/[0-9]+$`) (sin distinguir mayúsculas, `re.search`) contra el nº de albarán leído y el texto de cada QR descifrado de la foto. Sirve para un cargador que emite su propio DeCA: si su QR no lleva a un PDF descargable, vale su albarán en papel; la app no emite un DeCA propio para esa foto y pide al conductor que guarde el papel y lo entregue en oficina. Un patrón inválido impide arrancar. Vacío = la regla no existe. Lo fija solo el administrador; evita patrones con repeticiones anidadas (`(a+)+`), que podrían tardar mucho con textos de QR raros. |
 | `OFICINA_TELEFONO` | vacío | Teléfono del botón «Llamar a la oficina» cuando un DeCA de tercero tiene un problema. |
 
@@ -77,7 +84,7 @@ Todas las peticiones a OpenRouter van con `provider.zdr = true` (solo proveedore
 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
-| `PESO_MAX_CARGA_KG` | sin definir | Peso máximo de carga útil por línea (kg) a partir del cual se avisa en la revisión. Sin definir no se avisa de máximo (sí de pesos muy bajos, que suelen ser toneladas tecleadas como kg). |
+| `PESO_MAX_CARGA_KG` | sin definir | Peso máximo de carga útil por línea (kg) a partir del cual se avisa en la revisión. La carga útil de la ficha del vehículo, si la tiene, manda sobre este valor. Sin ninguno de los dos no se avisa de máximo (sí de pesos muy bajos, que suelen ser toneladas tecleadas como kg). |
 | `COHERENCIA_UMBRAL_SIMILITUD` | `0.8` | Similitud (0–1) con un origen, destino o naturaleza ya usados a partir de la cual se sugiere el valor conocido en vez de avisar de que es nuevo. |
 
 ## Bot de Telegram (opcional)

@@ -45,12 +45,12 @@ def oficina(conn: sqlite3.Connection) -> Usuario:
 
 @pytest.fixture
 def lucia(conn: sqlite3.Connection) -> Usuario:
-    return fichas.crear_usuario(conn, nombre="Lucía R.", usuario="lucia", pin="5678", rol="conductor")
+    return fichas.crear_usuario(conn, nombre="Lucía Ejemplo", usuario="lucia", pin="5678", rol="conductor")
 
 
 @pytest.fixture
 def celia(conn: sqlite3.Connection) -> Usuario:
-    return fichas.crear_usuario(conn, nombre="Celia D.", usuario="celia", pin="5678", rol="conductor")
+    return fichas.crear_usuario(conn, nombre="Celia Ejemplo", usuario="celia", pin="5678", rol="conductor")
 
 
 @pytest.fixture
@@ -163,7 +163,7 @@ def test_start_codigo_vincula_y_responde(
     assert u.telegram_codigo and u.telegram_codigo != codigo  # el código usado deja de valer
     peticion = api["sendMessage"].calls.last.request
     assert _campo(peticion, "chat_id") == CHAT_LUCIA
-    assert "Vinculado como Lucía R. (conductor)" in (_campo(peticion, "text") or "")
+    assert "Vinculado como Lucía Ejemplo (conductor)" in (_campo(peticion, "text") or "")
 
     # El código antiguo ya no vincula otro chat
     _webhook(client, _update("9999", f"/start {codigo}"))
@@ -286,7 +286,7 @@ def test_generar_envia_pdf_a_conductor_y_oficina(
         assert b"%PDF" in cuerpo
         assert f'filename="deca-{deca.numero}-v1.pdf"'.encode() in cuerpo
         caption = _campo(llamada.request, "caption") or ""
-        assert f"DeCA {deca.numero} v1" in caption and "Conservas del Atlántico" in caption
+        assert f"DeCA {deca.numero} v1" in caption and "Conservas Ejemplo" in caption
         assert "Puerto de Vigo → O Porriño" in caption and "1234KLM" in caption
         assert f"/d/{deca.uuid_url}.pdf" in caption
     assert api["sendPhoto"].call_count == 2
@@ -462,7 +462,10 @@ def test_recortar_caption_nunca_deja_etiquetas_abiertas() -> None:
 
 @pytest.mark.parametrize("kg, texto", [(24500, "24.500 kg"), (1234.5, "1.234,5 kg"), (0.4, "0,4 kg"), (7, "7 kg")])
 def test_peso_del_aviso_igual_que_el_del_pdf(kg: float, texto: str) -> None:
-    assert telegram._peso(kg, None) == texto
+    from deca.models import Envio
+
+    env = Envio(id=1, deca_id=1, orden=1, origen="A", destino="B", naturaleza="N", peso_kg=kg)
+    assert texto in telegram._linea_envio(env)
 
 
 # ---------------------------------------------------------------- /pin: recuperar el PIN
@@ -545,3 +548,28 @@ def test_vincular_por_start_queda_en_la_auditoria_sin_el_codigo(
     assert len(filas) == 1 and filas[0]["usuario"] == "lucia"
     assert json.loads(filas[0]["despues_json"])["telegram_chat_id"] == CHAT_LUCIA
     assert codigo not in (filas[0]["antes_json"] or "") + filas[0]["despues_json"]
+
+
+def test_linea_de_envio_muestra_la_cantidad_como_el_pdf() -> None:
+    """Peso 0 con magnitud alternativa: el PDF pone la magnitud; el aviso del bot decía «0 kg»."""
+    from deca.models import Envio
+    from deca.services import pdf
+
+    env = Envio(id=1, deca_id=1, orden=1, origen="A", destino="B", naturaleza="Palés vacíos", peso_kg=0,
+                magnitud_alternativa="2 palés")
+    assert pdf.cantidad(env) == "2 palés"
+    assert "2 palés" in telegram._linea_envio(env) and "0 kg" not in telegram._linea_envio(env)
+
+
+def test_un_aviso_encolado_se_deshace_con_su_transaccion(conn: sqlite3.Connection, settings: Settings) -> None:
+    """ARCHITECTURE: el aviso va en la transacción del cambio; si esta se deshace, no sale ningún aviso."""
+    from deca.db import transaccion
+
+    activo = settings.model_copy(update={"telegram_bot_token": "1:t", "telegram_webhook_secret": "s" * 32})
+    with pytest.raises(RuntimeError), transaccion(conn):
+        notificaciones.encolar(conn, activo, "generado", [(None, "100")])
+        raise RuntimeError("falla el cambio después de encolar")
+    assert conn.execute("SELECT COUNT(*) FROM notificaciones").fetchone()[0] == 0
+    with transaccion(conn):
+        notificaciones.encolar(conn, activo, "generado", [(None, "100")])
+    assert conn.execute("SELECT COUNT(*) FROM notificaciones").fetchone()[0] == 1

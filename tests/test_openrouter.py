@@ -126,7 +126,7 @@ def test_peticion_lleva_zdr_esquema_estricto_imagen_y_temperatura(settings: Sett
 @respx.mock
 def test_las_pistas_de_la_instalacion_van_al_final_del_prompt(settings: Settings) -> None:
     ruta = respx.post(URL).mock(return_value=_respuesta(json.dumps(_contenido_modelo())))
-    pistas = "Los albaranes de Piensos del Norte traen «HORA ENT.» y «HORA SAL.»."
+    pistas = "Los albaranes de Piensos Ejemplo traen «HORA ENT.» y «HORA SAL.»."
     extraer_campos(IMAGEN, settings.model_copy(update={"extraccion_pistas": f"  {pistas}\n"}))
     sistema = json.loads(ruta.calls.last.request.content)["messages"][0]["content"]
     assert sistema.startswith("Eres un lector") and sistema.endswith(f"Pistas de esta instalación:\n{pistas}")
@@ -688,3 +688,9 @@ def test_la_repeticion_sin_reasoning_respeta_el_plazo(settings: Settings, monkey
 
     r = extraer_campos(IMAGEN, settings, client=Cliente(), plazo=80.0)  # type: ignore[arg-type]
     assert timeouts == [60.0, 10.0] and r.error is None  # la repetición solo con lo que queda del plazo
+
+
+def test_peso_con_miles_de_cifras_es_no_leido() -> None:
+    """``str(int)`` no admite más de 4300 cifras: el modelo puede devolver basura así y ``extraer_campos`` promete
+    no lanzar nunca (la subida daba un 500)."""
+    assert normalizar_peso("9" * 4400 + " kg") is None

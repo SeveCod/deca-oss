@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import io
-import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -12,19 +10,20 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
+from conftest import sobre_openrouter
 from conftest_web import client, login  # noqa: F401  (fixtures)
 from fastapi.testclient import TestClient
-from PIL import Image
 
 from deca.config import Settings
 from deca.models import Cargador, Deca, DecaForm, EnvioForm, Usuario
 from deca.services import coherencia, decas
+from tests.conftest import jpeg
 
 URL_OPENROUTER = "https://openrouter.test/api/v1/chat/completions"
 
 CONOCIDOS: coherencia.Conocidos = {
     "origen": coherencia.catalogo(["TXPM Ríomar", "Puerto de Vigo, terminal de Guixar"]),
-    "destino": coherencia.catalogo(["PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)",
+    "destino": coherencia.catalogo(["PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)",
                                     "Polígono Industrial de A Granxa, O Porriño", "GANADERÍA OS PRADOS, Castrolán"]),
     "naturaleza": coherencia.catalogo(["Harina de soja", "Maíz en grano"]),
 }
@@ -59,7 +58,7 @@ def _revisar(peso_max: float | None = None, umbral: float = 0.8, **cambios: str)
     ("T.X.P.M. - Ríomar", "txpm riomar"),
     ("Pol. Ind. A Granxa - O Porriño", "granxa porrino"),
     ("Polígono Industrial de A Granxa, O Porriño", "granxa porrino"),
-    ("PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)", "pienor outeiro 36999 fontelo pontevedra"),
+    ("PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)", "piejem outeiro 36999 fontelo pontevedra"),
     ("HARINA DE SOJA 47%", "harina soja 47"),
     ("Puerto", ""),
 ])
@@ -68,7 +67,7 @@ def test_normalizar(texto: str, esperado: str) -> None:
 
 
 def test_similitud_es_simetrica_y_vale_1_si_un_texto_contiene_al_otro() -> None:
-    a, b = "pienor outeiro fontelo", "pienor outeiro 36999 fontelo pontevedra"
+    a, b = "piejem outeiro fontelo", "piejem outeiro 36999 fontelo pontevedra"
     assert coherencia.similitud(a, b) == coherencia.similitud(b, a) == 1.0
     assert coherencia.similitud("vigo guixar", "riomar") < 0.5
 
@@ -76,8 +75,8 @@ def test_similitud_es_simetrica_y_vale_1_si_un_texto_contiene_al_otro() -> None:
 def test_un_solo_termino_contenido_no_cuenta_como_contenido() -> None:
     # «Castrolán» o «Fontelo» están en muchas direcciones distintas: solo una palabra no identifica el lugar
     assert coherencia.similitud("castrolan", "ganaderia prados castrolan") < 0.8
-    assert coherencia.similitud("fontelo", "pienor outeiro 36999 fontelo pontevedra") < 0.8
-    assert coherencia.similitud("pienor fontelo", "pienor outeiro 36999 fontelo pontevedra") == 1.0
+    assert coherencia.similitud("fontelo", "piejem outeiro 36999 fontelo pontevedra") < 0.8
+    assert coherencia.similitud("piejem fontelo", "piejem outeiro 36999 fontelo pontevedra") == 1.0
 
 
 def test_las_palabras_compartidas_no_inflan_la_similitud() -> None:
@@ -101,8 +100,8 @@ def test_misma_redaccion_normalizada_no_marca_nada(campo: str, leido: str) -> No
 
 
 @pytest.mark.parametrize("campo,leido,sugerido", [
-    ("destino", "Pienor - Outeiro, Fontelo", "PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)"),
-    ("destino", "PIENOR Fontelo (Pontevedra)", "PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)"),
+    ("destino", "Piejem - Outeiro, Fontelo", "PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)"),
+    ("destino", "PIEJEM Fontelo (Pontevedra)", "PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)"),
     ("origen", "Puerto de Vigo - Guixar (Bouzas)", "Puerto de Vigo, terminal de Guixar"),
     ("destino", "Pol. Ind. A Granxa - O Poriño", "Polígono Industrial de A Granxa, O Porriño"),  # errata de lectura
     ("naturaleza", "HARINA SOJA 47%", "Harina de soja"),
@@ -115,7 +114,7 @@ def test_redaccion_parecida_sugiere_el_valor_conocido_sin_avisar(campo: str, lei
 
 @pytest.mark.parametrize("campo,leido", [
     ("origen", "Puerto de Ferrol"),
-    ("destino", "Fontelo"),  # una sola palabra contenida en la dirección de Pienor: no basta
+    ("destino", "Fontelo"),  # una sola palabra contenida en la dirección de Piejem: no basta
     ("destino", "Castrolán"),  # ídem con la ganadería de Castrolán
     ("destino", "GANADERÍA CASA PEPE, Castrolán"),  # otra ganadería del mismo pueblo: lugar distinto
     ("destino", "GANADERÍA PEPE, Castrolán"),
@@ -212,12 +211,6 @@ def test_conocidos_salen_de_deca_confirmados_y_del_csv(
 
 # ---------------------------------------------------------------- en el formulario (web)
 
-def _jpeg() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (800, 600), (230, 230, 230)).save(buf, format="JPEG")
-    return buf.getvalue()
-
-
 def _respuesta_modelo(**cambios: str) -> dict[str, object]:
     campos: dict[str, object] = {
         "origen": {"valor": "Puerto de Vigo", "confianza": "alta"},
@@ -228,7 +221,7 @@ def _respuesta_modelo(**cambios: str) -> dict[str, object]:
         "fecha": {"valor": None, "confianza": "baja"},
         "notas": None,
     } | {c: {"valor": v, "confianza": "alta"} for c, v in cambios.items()}
-    return {"choices": [{"message": {"content": json.dumps(campos)}}], "usage": {"total_tokens": 900}}
+    return sobre_openrouter(campos)
 
 
 def _input(html: str, nombre: str) -> str:
@@ -245,7 +238,7 @@ def test_formulario_marca_lo_no_visto_sin_cambiar_el_valor_y_deja_generar(
     c = login("ana", "1234")
     with respx.mock(assert_all_called=True) as mock:
         mock.post(URL_OPENROUTER).mock(return_value=httpx.Response(200, json=_respuesta_modelo()))
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     assert r.status_code == 303
     deca_id = int(re.search(r"/decas/(\d+)", r.headers["location"]).group(1))  # type: ignore[union-attr]
 
@@ -294,17 +287,17 @@ def test_formulario_sugiere_el_valor_parecido_sin_sustituir_el_leido(
     login: Callable[[str, str], TestClient],  # noqa: F811
     usuario_oficina: Usuario, cargador: Cargador, deca_generado: Callable[..., Deca],
 ) -> None:
-    conocido = "PIENOR, Outeiro s/n, 36999 Fontelo (Pontevedra)"
+    conocido = "PIEJEM, Outeiro s/n, 36999 Fontelo (Pontevedra)"
     deca_generado(envios=[EnvioForm(origen="Puerto de Vigo", destino=conocido, naturaleza="Soja a granel",
                                     peso_kg=24000)])
     c = login("ana", "1234")
     with respx.mock(assert_all_called=True) as mock:
-        respuesta = httpx.Response(200, json=_respuesta_modelo(destino="Pienor - Fontelo"))
+        respuesta = httpx.Response(200, json=_respuesta_modelo(destino="Piejem - Fontelo"))
         mock.post(URL_OPENROUTER).mock(return_value=respuesta)
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     html = c.get(r.headers["location"]).text
     destino = _input(html, "envio_destino")
-    assert 'value="Pienor - Fontelo"' in destino and "data-aviso" not in destino  # lo leído, sin aviso
+    assert 'value="Piejem - Fontelo"' in destino and "data-aviso" not in destino  # lo leído, sin aviso
     boton = re.search(r'<button type="button" class="sugerencia" data-sugerencia="([^"]*)">([^<]*)</button>', html)
     assert boton and boton.group(1) == conocido and boton.group(2) == f"¿{conocido}?"
     assert html.count("data-sugerencia=") == 1  # origen y naturaleza ya usados tal cual: ni aviso ni sugerencia
@@ -317,7 +310,7 @@ def test_otra_magnitud_no_marca_el_peso_en_el_formulario(
     c = login("ana", "1234")
     with respx.mock(assert_all_called=True) as mock:
         mock.post(URL_OPENROUTER).mock(return_value=httpx.Response(200, json=_respuesta_modelo()))
-        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", _jpeg(), "image/jpeg"))])
+        r = c.post("/decas/nuevo/foto", files=[("fotos", ("albaran.jpg", jpeg(), "image/jpeg"))])
     deca_id = int(re.search(r"/decas/(\d+)", r.headers["location"]).group(1))  # type: ignore[union-attr]
     assert "data-aviso" in _input(c.get(f"/decas/{deca_id}/editar").text, "envio_peso_kg")  # 24500 > 20000
 
@@ -327,3 +320,14 @@ def test_otra_magnitud_no_marca_el_peso_en_el_formulario(
     conn.commit()
     html = c.get(f"/decas/{deca_id}/editar").text
     assert "data-aviso" not in _input(html, "envio_peso_kg") and "carga útil" not in html
+
+
+def test_anadir_envio_no_copia_el_aviso_de_modelo_de_respaldo() -> None:
+    """«Añadir envío» clona la primera línea: las notas de su lectura (también «leído con el modelo de respaldo»,
+    ``data-aviso-respaldo`` en ``decas/form.html``) no son de la línea nueva."""
+    import re
+    from pathlib import Path
+
+    js = (Path(__file__).parents[1] / "deca/web/static/app.js").read_text(encoding="utf-8")
+    [selector] = re.findall(r'copia\.querySelectorAll\("(\[data-aviso-nota\][^"]*)"\)', js)
+    assert "[data-aviso-respaldo]" in selector
