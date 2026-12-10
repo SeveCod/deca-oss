@@ -3,7 +3,7 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
-## Sin publicar
+## 1.1.0 — 2026-12-10
 
 ### Cambiado
 - Al emitir, el DeCA guarda una copia de la razón social, el NIF y el domicilio del cargador (esquema v12): editar
