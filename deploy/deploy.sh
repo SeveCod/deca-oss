@@ -90,5 +90,5 @@ trap - ERR
 curl -fsS "http://127.0.0.1:$PUERTO/healthz"
 echo
 echo "[deploy] OK, desplegado $(como_dueno git -C "$APP" rev-parse --short HEAD)"
-echo "[deploy] si usas el bot de Telegram: cd $APP && sudo -u $USUARIO DECA_CONFIG=$CONFIG .venv/bin/python -m deca" \
+echo "[deploy] si usas el bot de Telegram: cd $APP && sudo -u $USUARIO env DECA_CONFIG=$CONFIG .venv/bin/python -m deca" \
      "telegram-webhook"
