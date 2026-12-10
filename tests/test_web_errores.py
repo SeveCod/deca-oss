@@ -115,3 +115,19 @@ def test_errores_de_la_api_son_json(oficina: TestClient, monkeypatch: pytest.Mon
     monkeypatch.setattr(terceros, "importar_desde_foto", falla)
     r = oficina.post("/api/terceros/importar-foto", files={"foto": ("a.jpg", b"x", "image/jpeg")})
     assert r.status_code == 503 and r.json()["ok"] is False and "base de datos" in r.json()["motivo"]
+
+
+@pytest.mark.parametrize("error", [sqlite3.OperationalError("database is locked"), RuntimeError("x")])
+def test_el_log_de_un_error_no_lleva_el_token_de_la_ruta(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, error: Exception,
+) -> None:
+    """/c/<token> y /telegram/webhook/<secreto>: la ruta con el secreto no puede acabar en el journal."""
+    from deca.services import fichas
+
+    def falla(*a: object, **kw: object) -> None:
+        raise error
+
+    monkeypatch.setattr(fichas, "cargador_por_enlace", falla)
+    with TestClient(create_app(settings), base_url="https://testserver", raise_server_exceptions=False) as c:
+        assert c.get("/c/token-secreto-de-prueba").status_code in (500, 503)
+    assert "token-secreto-de-prueba" not in caplog.text and "/c/***" in caplog.text

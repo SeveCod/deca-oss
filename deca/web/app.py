@@ -100,6 +100,11 @@ class FiltroRutasSecretas(logging.Filter):
         return True
 
 
+def _ruta_para_log(request: Request) -> str:
+    """La ruta con el secreto de ``/telegram/webhook/`` y ``/c/`` tapado, como en el access log."""
+    return _RUTA_SECRETA.sub(r"\1***", request.url.path)
+
+
 def _instalar_filtro_access_log() -> None:
     acceso = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, FiltroRutasSecretas) for f in acceso.filters):
@@ -152,7 +157,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.middleware("http")
     async def _cabeceras_y_origen(request: Request, call_next: Any) -> Response:
         if _otro_origen(request, settings.base_url):
-            log.warning("POST de otro origen rechazado: %s %s", request.url.path, request.headers.get("origin"))
+            log.warning("POST de otro origen rechazado: %s %s", _ruta_para_log(request), request.headers.get("origin"))
             return Response("Petición de otro origen", status_code=403, media_type="text/plain")
         resp: Response = await call_next(request)
         resp.headers.setdefault("Content-Security-Policy", CSP)
@@ -179,7 +184,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.exception_handler(decas.DecaError)
     async def _dominio(request: Request, exc: decas.DecaError) -> Response:
-        log.warning("Error de dominio no capturado en %s: %s", request.url.path, exc)
+        log.warning("Error de dominio no capturado en %s: %s", _ruta_para_log(request), exc)
         return _error(request, 409, "No se pudo completar", str(exc))
 
     @app.exception_handler(CuerpoDemasiadoGrande)
@@ -198,14 +203,14 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(OSError)
     @app.exception_handler(sqlite3.Error)
     async def _disco_o_bd(request: Request, exc: Exception) -> Response:
-        log.error("Fallo de disco o de BD en %s", request.url.path, exc_info=exc)
+        log.error("Fallo de disco o de BD en %s", _ruta_para_log(request), exc_info=exc)
         return _error(request, 503, "No se pudo completar",
                       "Fallo de disco o base de datos ocupada. Si estabas guardando o emitiendo, comprueba el resultado"
                       " antes de repetirlo; si vuelve a pasar, avisa a quien mantiene la app.")
 
     @app.exception_handler(Exception)
     async def _inesperado(request: Request, exc: Exception) -> Response:
-        log.error("Error inesperado en %s", request.url.path, exc_info=exc)
+        log.error("Error inesperado en %s", _ruta_para_log(request), exc_info=exc)
         resp = _error(request, 500, "Error interno",
                       "Algo ha fallado en la app. Si estabas guardando o emitiendo, comprueba el resultado antes de"
                       " repetirlo.")
