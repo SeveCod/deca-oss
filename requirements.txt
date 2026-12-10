@@ -57,7 +57,7 @@ pydantic-core==2.46.5
     # via pydantic
 pydantic-settings==2.15.0
     # via deca
-pypdf==7.1.1
+pypdf==7.3.0
     # via deca
 python-dotenv==1.2.3
     # via
