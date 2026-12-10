@@ -19,10 +19,12 @@ from deca.models import (
     Usuario,
     Vehiculo,
     _DesdeFila,
+    nif_espanol_valido,
     normalizar_matricula,
     normalizar_nif,
     peso_de_formulario,
     texto_o_none,
+    tiene_forma_de_nif_espanol,
 )
 from deca.services import auditoria
 from deca.tiempo import ahora_iso
@@ -108,10 +110,19 @@ def _fijar_activo[F: _DesdeFila](
 # ---------------------------------------------------------------- cargadores
 
 
+def _nif_cargador(nif: str) -> str:
+    """Normalizado y, si tiene forma de NIF español, con su letra o dígito de control. Un NIF extranjero (un IVA
+    europeo, p. ej.) se acepta tal cual."""
+    v = _requerido("NIF", normalizar_nif(nif))
+    if tiene_forma_de_nif_espanol(v) and not nif_espanol_valido(v):
+        raise FichaError(f"NIF no válido: «{nif}» (revisa la letra o el dígito de control)")
+    return v
+
+
 def crear_cargador(
     conn: sqlite3.Connection, *, razon_social: str, nif: str, domicilio: str, email: str | None = None
 ) -> Cargador:
-    nif_n = _requerido("NIF", normalizar_nif(nif))
+    nif_n = _nif_cargador(nif)
     id_ = _insertar(
         conn,
         "INSERT INTO cargadores (razon_social, nif, domicilio, email, creado_en) VALUES (?, ?, ?, ?, ?)",
@@ -136,7 +147,7 @@ def actualizar_cargador(
     if razon_social is not None:
         campos["razon_social"] = _requerido("Razón social", razon_social)
     if nif is not None:
-        campos["nif"] = _requerido("NIF", normalizar_nif(nif))
+        campos["nif"] = _nif_cargador(nif)
     if domicilio is not None:
         campos["domicilio"] = _requerido("Domicilio", domicilio)
     if email is not None:

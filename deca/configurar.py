@@ -28,14 +28,13 @@ from pydantic import ValidationError
 
 from deca import db
 from deca.config import PLACEHOLDER, Settings, es_origen, escribir_privado, url_http_valida
-from deca.models import normalizar_nif
+from deca.models import nif_espanol_valido, normalizar_nif
 
 log = logging.getLogger("deca.configurar")
 
 # Caracteres que no se pueden escribir sin ambigüedad en un fichero que leen a la vez python-dotenv, docker compose
 # (interpola «$») y systemd (EnvironmentFile): se rechazan en la entrada.
 _PROHIBIDOS = re.compile(r'["\\$`\x00-\x1f\x7f]')
-_LETRAS_DNI = "TRWAGMYFPDXBNJZSQVHLCKE"
 _RE_USUARIO_BOT = re.compile(r"^[A-Za-z0-9_]{5,32}$")
 
 
@@ -51,29 +50,10 @@ def validar_texto(nombre: str, valor: str) -> str:
 
 
 def validar_nif(valor: str) -> str:
-    """NIF (DNI), NIE o CIF con su carácter de control; devuelve la forma normalizada (``models.normalizar_nif``:
-    mayúsculas, sin espacios, guiones ni puntos)."""
+    """NIF (DNI), NIE o CIF con su carácter de control; devuelve la forma normalizada."""
     v = normalizar_nif(valor)
-    if re.fullmatch(r"\d{8}[A-Z]", v):
-        if v[8] == _LETRAS_DNI[int(v[:8]) % 23]:
-            return v
-    elif re.fullmatch(r"[XYZ]\d{7}[A-Z]", v):
-        if v[8] == _LETRAS_DNI[int(str("XYZ".index(v[0])) + v[1:8]) % 23]:
-            return v
-    elif re.fullmatch(r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", v):
-        digitos = [int(c) for c in v[1:8]]
-        pares = sum(digitos[1::2])
-        impares = sum(sum(divmod(d * 2, 10)) for d in digitos[0::2])
-        control = (10 - (pares + impares) % 10) % 10
-        letra = "JABCDEFGHI"[control]
-        if v[0] in "PQRSNW":
-            validos = {letra}
-        elif v[0] in "ABEH":
-            validos = {str(control)}
-        else:
-            validos = {letra, str(control)}
-        if v[8] in validos:
-            return v
+    if nif_espanol_valido(v):
+        return v
     raise ConfigError(f"NIF/CIF no válido: «{valor}» (revisa la letra o el dígito de control)")
 
 

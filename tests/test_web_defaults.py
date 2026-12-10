@@ -34,7 +34,7 @@ def settings(settings: Settings) -> Settings:
 @pytest.fixture
 def piejem(conn: sqlite3.Connection, cargador: Cargador) -> Cargador:
     """PIEJEM va después de «Conservas Ejemplo» (fixture ``cargador``), que es el primer activo."""
-    return fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="A00000099",
+    return fichas.crear_cargador(conn, razon_social="Piensos Ejemplo S.A.", nif="A00000091",
                                  domicilio="Outeiro s/n, 36999 Fontelo (Pontevedra)")
 
 

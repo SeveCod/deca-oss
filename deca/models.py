@@ -37,6 +37,34 @@ def normalizar_matricula(valor: str | None) -> str:
 # Mismo criterio que la matrícula: mayúsculas y sin separadores
 normalizar_nif = normalizar_matricula
 
+_LETRAS_DNI = "TRWAGMYFPDXBNJZSQVHLCKE"
+_FORMA_NIF = re.compile(r"\d{8}[A-Z]|[XYZ]\d{7}[A-Z]|[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]")
+
+
+def tiene_forma_de_nif_espanol(v: str) -> bool:
+    """DNI, NIE o CIF por su forma (ya normalizado): lo demás, p. ej. un IVA extranjero, no se comprueba."""
+    return _FORMA_NIF.fullmatch(v) is not None
+
+
+def nif_espanol_valido(v: str) -> bool:
+    """NIF (DNI), NIE o CIF ya normalizado con su letra o dígito de control correctos."""
+    if re.fullmatch(r"\d{8}[A-Z]", v):
+        return v[8] == _LETRAS_DNI[int(v[:8]) % 23]
+    if re.fullmatch(r"[XYZ]\d{7}[A-Z]", v):
+        return v[8] == _LETRAS_DNI[int(str("XYZ".index(v[0])) + v[1:8]) % 23]
+    if re.fullmatch(r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", v):
+        digitos = [int(c) for c in v[1:8]]
+        pares = sum(digitos[1::2])
+        impares = sum(sum(divmod(d * 2, 10)) for d in digitos[0::2])
+        control = (10 - (pares + impares) % 10) % 10
+        letra = "JABCDEFGHI"[control]
+        if v[0] in "PQRSNW":
+            return v[8] == letra
+        if v[0] in "ABEH":
+            return v[8] == str(control)
+        return v[8] in {letra, str(control)}
+    return False
+
 _NO_ALFANUM = re.compile(r"[^A-Z0-9 ]+")
 
 
