@@ -32,6 +32,7 @@ CREATE TABLE envios (
   id INTEGER PRIMARY KEY, deca_id INTEGER NOT NULL, orden INTEGER NOT NULL, origen TEXT NOT NULL,
   destino TEXT NOT NULL, naturaleza TEXT NOT NULL, peso_kg REAL, magnitud_alternativa TEXT,
   foto_id INTEGER REFERENCES fotos(id));
+CREATE TABLE decas (id INTEGER PRIMARY KEY);  -- reducida: la migración v12 le añade columnas
 INSERT INTO cargadores (razon_social, nif, domicilio, creado_en)
   VALUES ('Piensos del Norte S.A.', 'A36000001', 'Fontelo', '2026-09-01T00:00:00Z');
 INSERT INTO vehiculos (matricula, tipo, creado_en) VALUES ('1111CCC', 'tractora', '2026-09-01T00:00:00Z');

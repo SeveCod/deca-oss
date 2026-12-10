@@ -241,3 +241,41 @@ def test_env_igual_a_deca_config_vale(entorno: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("DECA_CONFIG", str(entorno / "deca.env"))
     assert cli.main(["configurar", *BASICOS, "--env", "deca.env"]) == 0
     assert (entorno / "deca.env").exists()
+
+
+# ---------------------------------------------------------------- BASE_URL de ejemplo (127.0.0.1)
+
+def _con_env_de_ejemplo(entorno: Path) -> None:
+    """Como INSTALL: se parte de una copia del ejemplo de entorno, que trae BASE_URL local."""
+    _env(entorno).write_text('BASE_URL="http://127.0.0.1:8010"\n', encoding="utf-8")
+
+
+def test_base_url_local_del_ejemplo_se_cambia_sin_forzar(entorno: Path) -> None:
+    _con_env_de_ejemplo(entorno)
+    assert cli.main(["configurar", *BASICOS]) == 0
+    assert Settings(_env_file=_env(entorno)).base_url == "https://deca.example.com"
+
+
+def test_base_url_local_del_ejemplo_se_pregunta(entorno: Path) -> None:
+    _con_env_de_ejemplo(entorno)
+    preguntas: list[str] = []
+
+    secretos = iter(["", "", "135790", "135790"])  # sin OpenRouter ni Telegram; PIN de oficina dos veces
+
+    def preguntar(texto: str) -> str:
+        preguntas.append(texto)
+        return "https://deca.example.com" if "URL" in texto else "Dato de ejemplo"
+
+    args = cli.construir_parser().parse_args(["configurar", "--nif", "b00000000"])
+    assert configurar.ejecutar(args, preguntar=preguntar, preguntar_secreto=lambda _t: next(secretos),
+                               interactivo=True, entorno={}) == 0
+    assert any("URL pública" in p for p in preguntas)
+    assert Settings(_env_file=_env(entorno)).base_url == "https://deca.example.com"
+
+
+def test_base_url_local_avisa_al_terminar(entorno: Path, caplog: pytest.LogCaptureFixture) -> None:
+    _con_env_de_ejemplo(entorno)
+    sin_url = [a for i, a in enumerate(BASICOS) if "--base-url" not in (a, BASICOS[i - 1] if i else "")]
+    with caplog.at_level(logging.WARNING, logger="deca.configurar"):
+        assert cli.main(["configurar", *sin_url]) == 0
+    assert any("BASE_URL es http://127.0.0.1:8010" in r.getMessage() for r in caplog.records)

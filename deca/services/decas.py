@@ -68,9 +68,27 @@ def _envios(conn: sqlite3.Connection, deca_id: int) -> list[Envio]:
 
 
 def obtener(conn: sqlite3.Connection, deca_id: int) -> tuple[Deca, list[Envio], Cargador]:
+    """DeCA, envíos y cargador. Emitido el DeCA, el cargador sale con los datos congelados al emitir (los del
+    PDF), no con los de su ficha actual. Los emitidos antes del esquema v12 no tienen copia: usan la ficha."""
     deca = _deca(conn, deca_id)
     row = conn.execute("SELECT * FROM cargadores WHERE id = ?", (deca.cargador_id,)).fetchone()
-    return deca, _envios(conn, deca_id), Cargador.from_row(row)
+    cargador = Cargador.from_row(row)
+    if deca.cargador_razon_social is not None:
+        cargador = cargador.model_copy(update={
+            "razon_social": deca.cargador_razon_social,
+            "nif": deca.cargador_nif,
+            "domicilio": deca.cargador_domicilio,
+        })
+    return deca, _envios(conn, deca_id), cargador
+
+
+def _congelar_cargador(conn: sqlite3.Connection, deca_id: int, cargador: Cargador) -> None:
+    """Copia en la fila los datos del cargador que van a ir al PDF (art. 6 a): editar después la ficha no
+    cambia lo que la app muestra de un DeCA ya emitido."""
+    _set(
+        conn, deca_id, cargador_razon_social=cargador.razon_social, cargador_nif=cargador.nif,
+        cargador_domicilio=cargador.domicilio,
+    )
 
 
 # DeCA que el cargador ve en su ejemplar (art. 8): emitidos (sin borradores) y con el PDF aún archivado
@@ -537,7 +555,21 @@ def _albaranes_ya_emitidos(conn: sqlite3.Connection, deca: Deca, envios: list[En
 def _validar_emision(conn: sqlite3.Connection, deca: Deca, envios: list[Envio], cargador: Cargador) -> list[str]:
     """Art. 6 y, si está bien, que ningún albarán esté ya en otro DeCA vivo. Punto único de ``generar`` y
     ``modificar``: un camino nuevo que emita DeCA no se salta la guarda."""
-    return validar_art6(deca, envios, cargador) or _albaranes_ya_emitidos(conn, deca, envios)
+    return (validar_art6(deca, envios, cargador) + _semirremolque_de_tractora(conn, deca)
+            or _albaranes_ya_emitidos(conn, deca, envios))
+
+
+def _semirremolque_de_tractora(conn: sqlite3.Connection, deca: Deca) -> list[str]:
+    """Art. 6 g): en un conjunto articulado van las dos matrículas. Solo se sabe que lo es si la matrícula es de
+    una tractora de la flota; un rígido o un vehículo fuera de la flota siguen pudiendo ir sin semirremolque."""
+    if (deca.matricula_semirremolque or "").strip():
+        return []
+    fila = conn.execute(
+        "SELECT tipo FROM vehiculos WHERE matricula = ?", (normalizar_matricula(deca.matricula_tractora),)
+    ).fetchone()
+    if fila is not None and fila["tipo"] == "tractora":
+        return [f"La tractora {deca.matricula_tractora} necesita la matrícula del semirremolque (art. 6 g)"]
+    return []
 
 
 def generar(conn: sqlite3.Connection, settings: Settings, deca_id: int, usuario: Usuario) -> Deca:
@@ -571,6 +603,7 @@ def generar(conn: sqlite3.Connection, settings: Settings, deca_id: int, usuario:
                 raise ValidacionError(errores)
             if not deca.tiene_numero:
                 _set(conn, deca_id, numero=siguiente_numero(conn, a_madrid(ahora, settings.zona_horaria).date()))
+            _congelar_cargador(conn, deca_id, cargador)
             campos_pdf = _componer_y_publicar(conn, settings, deca_id, creados)
             _set(
                 conn, deca_id, **campos_pdf,
@@ -721,6 +754,7 @@ def modificar(
             errores = _validar_emision(conn, nuevo, envios, cargador)
             if errores:
                 raise ValidacionError(errores)
+            _congelar_cargador(conn, nuevo_id, cargador)
             campos_pdf = _componer_y_publicar(conn, settings, nuevo_id, creados, sustituye_a=anterior)
             _set(conn, nuevo_id, **campos_pdf, url_activa=1)
             _set(

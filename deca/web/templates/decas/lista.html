@@ -51,7 +51,7 @@
   <tr>
     <td><a href="/decas/{{ d.id }}">{{ d.numero if d.tiene_numero else "Borrador" }}{% if d.version > 1 %} v{{ d.version }}{% endif %}</a></td>
     <td>{{ d.fecha_transporte|fecha }}</td>
-    <td>{{ cargadores[d.cargador_id].razon_social if d.cargador_id in cargadores else "" }}</td>
+    <td>{{ d.cargador_razon_social or (cargadores[d.cargador_id].razon_social if d.cargador_id in cargadores else "") }}</td>
     <td>{{ d.matricula_tractora }}</td>
     <td><span class="estado estado-{{ d.estado }}">{{ ESTADOS[d.estado] }}</span></td>
   </tr>

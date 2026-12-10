@@ -18,7 +18,7 @@ from deca.config import Settings
 log = logging.getLogger(__name__)
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
-VERSION_ESQUEMA = 11
+VERSION_ESQUEMA = 12
 
 # Migraciones incrementales, en orden: (versión a la que llevan, pasos). Un paso es una columna
 # nueva o una sentencia SQL idempotente (``CREATE … IF NOT EXISTS``), idéntica a la de ``schema.sql``.
@@ -92,6 +92,13 @@ MIGRACIONES: list[tuple[int, list[Paso]]] = [
     # en su ficha
     (11, [
         ("vehiculos", "carga_util_max_kg", "REAL"),
+    ]),
+    # v12: datos del cargador congelados al emitir. Los DeCA ya emitidos no se rellenan (su ficha puede haber
+    # cambiado desde entonces): siguen mostrando la ficha viva
+    (12, [
+        ("decas", "cargador_razon_social", "TEXT"),
+        ("decas", "cargador_nif", "TEXT"),
+        ("decas", "cargador_domicilio", "TEXT"),
     ]),
 ]
 
