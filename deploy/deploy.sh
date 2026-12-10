@@ -2,10 +2,11 @@
 # Actualiza una instalación de DeCA con systemd (docs/INSTALL.md). Se ejecuta como root en el servidor:
 #   sudo bash /opt/deca/deploy/deploy.sh
 #
-# Pasos: git pull --ff-only → dependencias → copia de la BD → migraciones → reinicio → /healthz.
+# Pasos: copia de la BD (con el código aún instalado) → git pull --ff-only → dependencias → migraciones →
+# reinicio → /healthz. Si algo falla después del pull, imprime cómo volver a la versión anterior.
 # El servidor solo consume git: si hay commits locales o divergencia, se para sin desplegar.
 # No toca nginx, cron ni systemd: si cambian los ficheros de deploy/, cópialos a mano.
-set -euo pipefail
+set -Eeuo pipefail  # -E: la trampa ERR también salta dentro de funciones (como_app)
 
 APP="${DECA_APP_DIR:-/opt/deca}"
 USUARIO="${DECA_USER:-deca}"
@@ -18,25 +19,42 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+# cd a la app: Settings lee .env del directorio de trabajo (sudo no carga EnvironmentFile)
+como_app() { sudo -u "$USUARIO" bash -c "cd '$APP' && $1"; }
+
+# Antes de tocar el código: si la copia falla, no ha cambiado nada. La ruta de la BD sale de la configuración
+# (DATA_DIR puede no ser $APP/data)
+echo "[deploy] copia de la BD"
+BD=$(como_app "'$VENV/bin/python' -c 'from deca.config import Settings; print(Settings().db_path)'")
+if [[ -f "$BD" ]]; then
+    install -d -o "$USUARIO" -g "$USUARIO" -m 700 "$BACKUPS"
+    como_app "'$VENV/bin/python' -m deca backup --destino '$BACKUPS'" \
+        || { echo "la copia previa falló: no se ha desplegado nada" >&2; exit 1; }
+else
+    echo "[deploy] no hay BD en $BD (instalación nueva): sin copia"
+fi
+
+PREVIO=$(sudo -u "$USUARIO" git -C "$APP" rev-parse HEAD)
 echo "[deploy] git pull --ff-only"
 if ! sudo -u "$USUARIO" git -C "$APP" pull --ff-only --quiet; then
     echo "git pull --ff-only falló (divergencia o cambios locales): resolver a mano, no se ha desplegado nada" >&2
     exit 1
 fi
 
+volver_atras() {
+    echo "[deploy] FALLÓ tras actualizar el código (antes: ${PREVIO:0:12}). Para volver a la versión anterior:" >&2
+    echo "  sudo -u $USUARIO git -C $APP reset --hard $PREVIO" >&2
+    echo "  sudo -u $USUARIO $VENV/bin/pip install -q -r $APP/requirements.txt" >&2
+    echo "  si ya migró, restaura la copia más reciente de $BACKUPS sobre $BD con el servicio parado" >&2
+    echo "  systemctl restart deca" >&2
+}
+trap volver_atras ERR
+
 echo "[deploy] dependencias"
 sudo -u "$USUARIO" "$VENV/bin/pip" install -q -r "$APP/requirements.txt"
 
-echo "[deploy] copia de la BD antes de migrar"
-if [[ -f "$APP/data/deca.sqlite" ]]; then
-    install -d -o "$USUARIO" -g "$USUARIO" -m 700 "$BACKUPS"
-    # cd a la app: Settings lee .env del directorio de trabajo (sudo no carga EnvironmentFile)
-    sudo -u "$USUARIO" bash -c "cd '$APP' && '$VENV/bin/python' -m deca backup --destino '$BACKUPS'" \
-        || { echo "la copia previa falló: no se migra" >&2; exit 1; }
-fi
-
 echo "[deploy] migraciones"
-sudo -u "$USUARIO" bash -c "cd '$APP' && '$VENV/bin/python' -m deca migrate"
+como_app "'$VENV/bin/python' -m deca migrate"
 
 echo "[deploy] reinicio del servicio"
 systemctl restart deca
@@ -52,8 +70,10 @@ for _ in $(seq 1 15); do
 done
 if [[ $ok -ne 1 ]]; then
     echo "/healthz no responde tras 15 s: revisar 'journalctl -u deca -n 50'" >&2
+    volver_atras
     exit 1
 fi
+trap - ERR
 curl -fsS "http://127.0.0.1:$PUERTO/healthz"
 echo
 echo "[deploy] OK, desplegado $(sudo -u "$USUARIO" git -C "$APP" rev-parse --short HEAD)"
