@@ -315,7 +315,7 @@ Recuentos sacados de las tablas de este fichero (filas con commit).
 | R9: la unidad systemd arranca por `python -m deca serve` | 3bdf0d1 | `test_la_unidad_systemd_arranca_por_la_cli` | rojo antes; probado: `BASE_URL=nope … serve` da una línea |
 
 No aplicado: reescribir la historia pública exige `git push --force` (prohibido sin excepción en la configuración
-del usuario); queda como acción manual. Las propuestas siguen sin decidir.
+del usuario); queda como acción manual. Las propuestas se aplicaron después (sección siguiente).
 
 ## Propuestas aplicadas («dale a todo», 2026-12-10)
 
@@ -340,4 +340,25 @@ documentación o CI.
 | DUP6 | Número a la española en `deca/numeros.py` | la regla de capas de `extraccion` pasa a «`config` y `numeros`» |
 | CI | Job e2e en Chromium | Playwright 1.65.3; un salto es un fallo |
 
-Medido al cerrar: 1016 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada.
+Revisión antes del PR (advisor) y arreglos:
+- DUP6 había cambiado la lectura de fotos: «24,500.00 kg» (a la inglesa) pasaba de vacío a 24,5 kg. La función común
+  es ahora estricta y lo deja en blanco, en el formulario también (test con mutación).
+- Los logs de error nuevos escribían la ruta con el secreto de `/c/` y `/telegram/webhook/`: ahora la tapan
+  (test con mutación).
+- Los merges #13 y #14 hechos con `gh` llevan el email personal como autor (6 merges con él, no 4).
+
+Medido al cerrar: 1018 tests en verde, ruff limpio, e2e 5/5 en local con la versión fijada; simulacro de
+`deploy.sh` (layouts nuevo y anterior + migración) y `docker compose up` sin configurar (app healthy, `tareas`
+hace tarea diaria y copia, un solo aviso de `DECA_CONFIG`). No verificado: systemd real, el 413 contra un uvicorn
+de verdad, B5b contra fichas reales.
+
+### Criterios tras las propuestas
+
+| Criterio | Estado | Evidencia |
+| --- | --- | --- |
+| 1. Cumple lo prometido | ✅ | B4 cerrado (el PDF no se genera con texto que no puede escribir); las promesas sin test de la iteración 1 cubiertas; la lista del conductor es la misma en web y bot (DUP3). |
+| 2. Robusto | ✅ | R8, R9, R13/B8, R14–R17 y cotas (ROB5/B3) aplicados con test; secretos fuera de los logs de error. |
+| 3. Sin duplicación | ✅ | DUP6 y R2-DUP3 resueltos (`deca/numeros.py`, `decas.del_conductor`). |
+| 4. Sin herencias innecesarias | ✅ | Sin cambios. |
+| 5. Sencillo | ✅ | Sin abstracciones nuevas de un solo uso; `numeros.py` lo usan dos capas. |
+| 6. Publicable | ❌ | Falta lo que es del propietario: reescribir la historia (rutas, hostname, `.claude/` y el email en 6 merges) y activar el email privado en GitHub antes de fusionar más PR. |
