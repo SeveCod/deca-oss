@@ -193,7 +193,7 @@ def test_migracion_v10_a_v11_solo_anade_la_columna_y_deja_null(tmp_path: Path) -
     """Solo esquema: la carga útil de cada vehículo se pone en su ficha, nunca la rellena la migración."""
     c = _bd_v10(tmp_path, ["1111BBB", "2222CCC"])
     migrate(c)
-    assert c.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert c.execute("PRAGMA user_version").fetchone()[0] == 12
     cargas = dict(c.execute("SELECT matricula, carga_util_max_kg FROM vehiculos").fetchall())
     assert cargas == {"1111BBB": None, "2222CCC": None}
     migrate(c)  # idempotente

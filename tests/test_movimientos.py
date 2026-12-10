@@ -292,7 +292,7 @@ def test_migracion_v8_a_v9_anade_numero_albaran(tmp_path: Path) -> None:
     c.executescript(f"BEGIN;\n{sql.replace(v9, ');')}\nPRAGMA user_version = 8;\nCOMMIT;")
     assert "numero_albaran" not in {r[1] for r in c.execute("PRAGMA table_info(envios)")}
     migrate(c)
-    assert c.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA == 11
+    assert c.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA == 12
     assert {"numero_albaran", "hora_carga"} <= {r[1] for r in c.execute("PRAGMA table_info(envios)")}
     c.close()
 
@@ -306,7 +306,7 @@ def test_migracion_v9_a_v10_anade_hora_carga_y_no_toca_los_datos(tmp_path: Path)
     c.executescript(f"BEGIN;\n{sql.replace(v10, ');')}\nPRAGMA user_version = 9;\nCOMMIT;")
     assert "hora_carga" not in {r[1] for r in c.execute("PRAGMA table_info(envios)")}
     migrate(c)
-    assert c.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert c.execute("PRAGMA user_version").fetchone()[0] == 12
     assert "hora_carga" in {r[1] for r in c.execute("PRAGMA table_info(envios)")}
     migrate(c)  # idempotente
     c.close()

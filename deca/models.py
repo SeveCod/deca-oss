@@ -124,6 +124,10 @@ class Deca(_DesdeFila):
     transportista_razon_social: str
     transportista_nif: str
     transportista_domicilio: str | None = None
+    # v12: copia del cargador al emitir (lo que dice el PDF); None en borradores y emitidos antes de v12
+    cargador_razon_social: str | None = None
+    cargador_nif: str | None = None
+    cargador_domicilio: str | None = None
     fecha_transporte: date
     matricula_tractora: str
     matricula_semirremolque: str | None = None

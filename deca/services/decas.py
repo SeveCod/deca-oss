@@ -68,9 +68,27 @@ def _envios(conn: sqlite3.Connection, deca_id: int) -> list[Envio]:
 
 
 def obtener(conn: sqlite3.Connection, deca_id: int) -> tuple[Deca, list[Envio], Cargador]:
+    """DeCA, envíos y cargador. Emitido el DeCA, el cargador sale con los datos congelados al emitir (los del
+    PDF), no con los de su ficha actual. Los emitidos antes del esquema v12 no tienen copia: usan la ficha."""
     deca = _deca(conn, deca_id)
     row = conn.execute("SELECT * FROM cargadores WHERE id = ?", (deca.cargador_id,)).fetchone()
-    return deca, _envios(conn, deca_id), Cargador.from_row(row)
+    cargador = Cargador.from_row(row)
+    if deca.cargador_razon_social is not None:
+        cargador = cargador.model_copy(update={
+            "razon_social": deca.cargador_razon_social,
+            "nif": deca.cargador_nif,
+            "domicilio": deca.cargador_domicilio,
+        })
+    return deca, _envios(conn, deca_id), cargador
+
+
+def _congelar_cargador(conn: sqlite3.Connection, deca_id: int, cargador: Cargador) -> None:
+    """Copia en la fila los datos del cargador que van a ir al PDF (art. 6 a): editar después la ficha no
+    cambia lo que la app muestra de un DeCA ya emitido."""
+    _set(
+        conn, deca_id, cargador_razon_social=cargador.razon_social, cargador_nif=cargador.nif,
+        cargador_domicilio=cargador.domicilio,
+    )
 
 
 # DeCA que el cargador ve en su ejemplar (art. 8): emitidos (sin borradores) y con el PDF aún archivado
@@ -571,6 +589,7 @@ def generar(conn: sqlite3.Connection, settings: Settings, deca_id: int, usuario:
                 raise ValidacionError(errores)
             if not deca.tiene_numero:
                 _set(conn, deca_id, numero=siguiente_numero(conn, a_madrid(ahora, settings.zona_horaria).date()))
+            _congelar_cargador(conn, deca_id, cargador)
             campos_pdf = _componer_y_publicar(conn, settings, deca_id, creados)
             _set(
                 conn, deca_id, **campos_pdf,
@@ -721,6 +740,7 @@ def modificar(
             errores = _validar_emision(conn, nuevo, envios, cargador)
             if errores:
                 raise ValidacionError(errores)
+            _congelar_cargador(conn, nuevo_id, cargador)
             campos_pdf = _componer_y_publicar(conn, settings, nuevo_id, creados, sustituye_a=anterior)
             _set(conn, nuevo_id, **campos_pdf, url_activa=1)
             _set(

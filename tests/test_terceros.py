@@ -1306,7 +1306,7 @@ def test_migracion_v4_a_v5_y_ddl_igual_que_schema(tmp_path: Path) -> None:
     conn = connect(s)
     conn.executescript(f"BEGIN;\n{sql_v4}\nPRAGMA user_version = 4;\nCOMMIT;")
     migrate(conn)
-    assert VERSION_ESQUEMA == 11 and conn.execute("PRAGMA user_version").fetchone()[0] == 11
+    assert VERSION_ESQUEMA == 12 and conn.execute("PRAGMA user_version").fetchone()[0] == 12
     tablas = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"decas_terceros", "notificaciones"} <= tablas
     migrate(conn)  # idempotente

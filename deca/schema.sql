@@ -28,6 +28,8 @@ CREATE TABLE decas (
   uuid_url TEXT NOT NULL UNIQUE,
   cargador_id INTEGER NOT NULL REFERENCES cargadores(id),
   transportista_razon_social TEXT NOT NULL, transportista_nif TEXT NOT NULL, transportista_domicilio TEXT,
+  -- v12: cargador congelado al emitir (NULL en borradores y en los emitidos antes de v12)
+  cargador_razon_social TEXT, cargador_nif TEXT, cargador_domicilio TEXT,
   fecha_transporte TEXT NOT NULL,                       -- AAAA-MM-DD
   matricula_tractora TEXT NOT NULL, matricula_semirremolque TEXT, autorizacion_especial TEXT,
   observaciones TEXT,

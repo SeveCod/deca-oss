@@ -20,7 +20,8 @@ CONTRATO = "deca-portes/1"
 
 _SQL_DECAS = """
 SELECT d.id, d.numero, d.version, d.estado, d.fecha_transporte, d.matricula_tractora,
-       d.matricula_semirremolque, c.razon_social AS cargador, c.nif AS cargador_nif
+       d.matricula_semirremolque, COALESCE(d.cargador_razon_social, c.razon_social) AS cargador,
+       COALESCE(d.cargador_nif, c.nif) AS cargador_nif
 FROM decas d JOIN cargadores c ON c.id = d.cargador_id
 WHERE d.numero NOT LIKE ? || '%'
   AND d.version = (SELECT MAX(v.version) FROM decas v WHERE v.numero = d.numero)
