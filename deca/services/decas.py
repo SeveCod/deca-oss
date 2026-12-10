@@ -332,6 +332,10 @@ def instantanea(conn: sqlite3.Connection, deca_id: int) -> dict[str, Any]:
 # Longitud máxima de los textos de una línea de envío: una celda de miles de caracteres no cabe en una página
 # del PDF y reportlab no lo puede generar (LayoutError)
 MAX_TEXTO_ENVIO = 300
+# Cotas contra errores de tecleo: más allá ya no es un dato posible (un 2062 por 2026 dejaría la URL pública sin
+# retirar nunca; 1e308 kg sale como un número sin sentido). Hacia el pasado no hay cota: no hace daño.
+MAX_DIAS_ADELANTO = 31
+MAX_PESO_KG = 1_000_000  # 1.000 t: muy por encima de cualquier transporte especial
 _TEXTOS_ENVIO = (("origen", "el origen"), ("destino", "el destino"), ("naturaleza", "la naturaleza"),
                  ("magnitud_alternativa", "la otra magnitud"), ("numero_albaran", "el nº de albarán"))
 
@@ -382,6 +386,8 @@ def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador) -> list[st
             errores.append(f"Envío {i}: falta la naturaleza de la mercancía")
         if not ((e.peso_kg is not None and 0 < e.peso_kg < math.inf) or (e.magnitud_alternativa or "").strip()):
             errores.append(f"Envío {i}: falta el peso (mayor que 0) u otra magnitud")
+        elif e.peso_kg is not None and e.peso_kg > MAX_PESO_KG:
+            errores.append(f"Envío {i}: un peso de más de 1.000 t no es posible; revisa la cifra")
         for campo, nombre in _TEXTOS_ENVIO:
             if len(getattr(e, campo) or "") > MAX_TEXTO_ENVIO:
                 errores.append(f"Envío {i}: {nombre} supera los {MAX_TEXTO_ENVIO} caracteres")
@@ -611,10 +617,14 @@ def _albaranes_ya_emitidos(conn: sqlite3.Connection, deca: Deca, envios: list[En
     ]
 
 
-def _validar_emision(conn: sqlite3.Connection, deca: Deca, envios: list[Envio], cargador: Cargador) -> list[str]:
+def _validar_emision(
+    conn: sqlite3.Connection, deca: Deca, envios: list[Envio], cargador: Cargador, hoy: date,
+) -> list[str]:
     """Art. 6 y, si está bien, que ningún albarán esté ya en otro DeCA vivo. Punto único de ``generar`` y
     ``modificar``: un camino nuevo que emita DeCA no se salta la guarda."""
-    return (validar_art6(deca, envios, cargador) + _semirremolque_de_tractora(conn, deca)
+    lejana = ([f"La fecha de transporte ({deca.fecha_transporte:%d/%m/%Y}) está a más de {MAX_DIAS_ADELANTO} días"
+               " vista: revisa el año"] if deca.fecha_transporte > hoy + timedelta(days=MAX_DIAS_ADELANTO) else [])
+    return (validar_art6(deca, envios, cargador) + _semirremolque_de_tractora(conn, deca) + lejana
             or _albaranes_ya_emitidos(conn, deca, envios))
 
 
@@ -653,7 +663,7 @@ def generar(conn: sqlite3.Connection, settings: Settings, deca_id: int, usuario:
             }
             _set(conn, deca_id, **campos)
             deca, envios, cargador = obtener(conn, deca_id)
-            errores = _validar_emision(conn, deca, envios, cargador)
+            errores = _validar_emision(conn, deca, envios, cargador, a_madrid(ahora, settings.zona_horaria).date())
             if deca.conductor_id is None:
                 # No es dato del art. 6, pero sin conductor el DeCA no aparece en ninguna pantalla
                 # ni llega por Telegram a quien conduce el camión.
@@ -810,7 +820,8 @@ def modificar(
             assert nuevo_id is not None
             _insertar_envios(conn, nuevo_id, form, usuario)
             nuevo, envios, cargador = obtener(conn, nuevo_id)
-            errores = _validar_emision(conn, nuevo, envios, cargador)
+            errores = _validar_emision(conn, nuevo, envios, cargador,
+                                       a_madrid(ahora_utc(), settings.zona_horaria).date())
             if errores:
                 raise ValidacionError(errores)
             _congelar_cargador(conn, nuevo_id, cargador)
