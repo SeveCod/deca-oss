@@ -59,7 +59,9 @@ borrador ──generar──▶ generado ──▶ en_ruta ──▶ entregado
 - Estados finales: `entregado`, `sustituido`, `anulado`. A los `MESES_RETENCION` meses de finalizar se purgan
   PDF y fotos; las filas de `decas` y de `auditoria` se conservan.
 
-Cada cambio de estado deja una fila en `auditoria` con usuario, fecha y datos antes/después.
+Cada cambio de estado deja una fila en `auditoria` con usuario, fecha y datos antes/después. Los cambios de
+fichas (altas, ediciones, bajas, PIN, enlace del cargador, Telegram) también, con `deca_id` NULL y una instantánea
+sin secretos (`auditoria.instantanea_ficha`: ni hash del PIN, ni token del enlace, ni código de Telegram).
 
 ## Fotos y lectura
 
@@ -128,7 +130,9 @@ Sin sesión solo responden, además de `/login` y los estáticos (`/static/`, `/
   PIN la sube y caduca todas las cookies anteriores. Con la clave de ejemplo (o sin clave) la app genera una aleatoria en `DATA_DIR/secret_key` y usa esa.
 - **PIN:** de 4 a 12 cifras, guardado con `hashlib.scrypt`. **Freno, no bloqueo**: 5 fallos por usuario e IP o
   20 por usuario en 15 minutos (`deca/limite.py`, en memoria; el intento se reserva antes de comprobar el PIN)
-  y, además, `limit_req` en el proxy. Un usuario con Telegram vinculado puede pedir un PIN nuevo con `/pin`.
+  y, además, `limit_req` en el proxy. El límite por usuario no se aplica desde un navegador donde ese usuario ya
+  entró (cookie firmada `deca_dispositivo`); cuando salta, queda en `auditoria` (`login_frenado`) y la
+  vigilancia avisa a oficina. Un usuario con Telegram vinculado puede pedir un PIN nuevo con `/pin`.
 - **Roles:** `oficina` (todo) y `conductor` (sus DeCA, captura y escáner).
 - **CSP** `default-src 'self'` en todas las respuestas de la app: ni `<script>` ni `style=` en línea en las
   plantillas. Los PDF públicos llevan además `Content-Security-Policy: default-src 'none'; sandbox`.

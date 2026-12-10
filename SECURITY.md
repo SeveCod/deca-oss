@@ -12,8 +12,10 @@ Solo se da soporte a la última versión publicada.
 
 - **El login por PIN se frena, no se bloquea.** Tras 5 PIN erróneos de un usuario desde una IP, o 20 de ese
   usuario desde cualquier IP, en 15 minutos, la app responde 429 sin comprobar el PIN hasta que pasa la
-  ventana. El contador vive en memoria del proceso (se pierde al reiniciar). Contrapartida: quien conozca un
-  nombre de usuario puede retrasar 15 minutos su entrada, nunca anularla. La IP es la real solo si
+  ventana. El contador vive en memoria del proceso (se pierde al reiniciar). El límite de 20 no se aplica
+  desde un navegador donde ese usuario ya entró (cookie firmada de dispositivo): quien conozca un nombre de
+  usuario no le impide entrar desde su móvil, solo desde un dispositivo nuevo. Cuando salta, la vigilancia
+  avisa a oficina por Telegram. La IP es la real solo si
   `FORWARDED_ALLOW_IPS` apunta al proxy. Añade además un límite por IP en el proxy inverso. Con nginx:
 
   ```nginx

@@ -83,3 +83,66 @@ def test_frenado_por_usuario_no_gasta_la_plaza_de_la_ip(
     assert [_intento(client, "ana", "0000") for _ in range(6)] == [429] * 6  # frenados: no cuentan para esta IP
     reloj[0] += routes_auth.VENTANA_LOGIN_S - 30  # caducan los del usuario, no los (no) anotados de esta IP
     assert _intento(client, "ana", "1234") == 303
+
+
+# ---------------------------------------------------------------- dispositivo conocido y aviso a oficina
+
+
+def _ataque_desde_ips_distintas(client: TestClient, usuario: str, monkeypatch) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    """Agota el freno por usuario con PIN malos desde IP siempre nuevas (sin cookie de dispositivo)."""
+    ips = iter(f"203.0.113.{i}" for i in range(1, 250))
+    monkeypatch.setattr(routes_auth, "_ip", lambda request: next(ips))
+    guardadas = dict(client.cookies)
+    client.cookies.clear()
+    assert {_intento(client, usuario, "0000") for _ in range(routes_auth.MAX_LOGIN_USUARIO)} == {401}
+    assert _intento(client, usuario, "0000") == 429
+    client.cookies.update(guardadas)
+    monkeypatch.setattr(routes_auth, "_ip", lambda request: "198.51.100.7")
+
+
+def test_quien_ya_entro_desde_su_movil_sigue_entrando_aunque_ataquen_su_usuario(
+    client: TestClient, usuario_oficina: Usuario, monkeypatch  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
+    assert _intento(client, "ana", "1234") == 303  # deja la cookie de dispositivo
+    client.post("/logout")
+    _ataque_desde_ips_distintas(client, "ana", monkeypatch)
+    assert _intento(client, "ana", "1234") == 303
+
+
+def test_sin_cookie_de_dispositivo_el_freno_por_usuario_sigue(
+    client: TestClient, usuario_oficina: Usuario, monkeypatch  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
+    _ataque_desde_ips_distintas(client, "ana", monkeypatch)
+    client.cookies.clear()
+    assert _intento(client, "ana", "1234") == 429
+
+
+def test_la_cookie_de_otro_usuario_o_manipulada_no_exime(
+    client: TestClient, usuario_oficina: Usuario, usuario_conductor: Usuario, monkeypatch  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
+    assert _intento(client, "pablo", "5678") == 303  # cookie de dispositivo de pablo, no de ana
+    client.post("/logout")
+    _ataque_desde_ips_distintas(client, "ana", monkeypatch)
+    assert _intento(client, "ana", "1234") == 429
+    client.cookies.set(routes_auth.COOKIE_DISPOSITIVO, "inventada.firma", path="/login")
+    assert _intento(client, "ana", "1234") == 429
+
+
+def test_el_freno_por_usuario_avisa_a_oficina_una_vez(
+    client: TestClient, conn, settings, usuario_oficina: Usuario, monkeypatch  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
+    from deca.services import vigilancia
+
+    _ataque_desde_ips_distintas(client, "ana", monkeypatch)
+    _intento(client, "ana", "0000")
+    filas = conn.execute("SELECT * FROM auditoria WHERE accion = 'login_frenado'").fetchall()
+    assert len(filas) == 1  # una por usuario y ventana, por muchos intentos frenados que haya
+    mensaje = vigilancia.login_frenado(conn, vigilancia.ahora_utc())
+    assert mensaje is not None and "ana" in mensaje
+
+
+def test_usuario_inexistente_no_llena_la_auditoria(
+    client: TestClient, conn, usuario_oficina: Usuario, monkeypatch  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
+    _ataque_desde_ips_distintas(client, "nadie-con-este-nombre", monkeypatch)
+    assert conn.execute("SELECT COUNT(*) FROM auditoria WHERE accion = 'login_frenado'").fetchone()[0] == 0

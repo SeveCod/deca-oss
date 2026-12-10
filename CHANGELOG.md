@@ -3,6 +3,20 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## 1.2.0 — 2026-12-10
+
+### Cambiado
+- Login: el límite de 20 PIN fallidos por usuario ya no se aplica desde un navegador donde ese usuario ya entró
+  (cookie firmada de dispositivo). Quien conozca un nombre de usuario ya no impide a su dueño entrar desde su
+  móvil; sigue el límite por usuario e IP.
+
+### Añadido
+- Aviso a oficina por Telegram (vigilancia, cada 5 min) cuando el login frena a un usuario por PIN fallidos desde
+  varias IP.
+- Auditoría de los cambios de fichas: altas, ediciones y bajas de cargadores, vehículos y usuarios; cambio de
+  PIN por oficina; enlace del cargador; vinculación y desvinculación de Telegram. Con quién, cuándo, antes y
+  después, sin secretos (ni hash del PIN, ni token del enlace, ni código de Telegram).
+
 ## 1.1.0 — 2026-12-10
 
 ### Cambiado
