@@ -6,6 +6,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from deca.extraccion.esquema import JSON_SCHEMA
 
 EXTRACCION = Path(__file__).parent.parent / "deca" / "extraccion"
@@ -36,3 +38,8 @@ def test_formulario_y_lectura_leen_los_pesos_igual() -> None:
     for texto, kg in (("24.500", "24500"), ("24.500,5", "24500.5"), ("24.5", "24.5"), ("1.234.567", "1234567")):
         assert peso_de_formulario(texto) == kg
         assert float(normalizar_peso(f"{texto} kg") or "nan") == float(kg)
+    # A la inglesa no se adivina: queda en blanco para revisar (antes del módulo común, la lectura ya lo hacía así)
+    for raro in ("24,500.00", "1,234.5", "24.5,3", "1,2,3"):
+        assert normalizar_peso(f"{raro} kg") is None
+        with pytest.raises(ValueError):
+            float(peso_de_formulario(raro))
