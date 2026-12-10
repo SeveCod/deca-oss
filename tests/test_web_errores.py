@@ -91,3 +91,16 @@ def test_subida_por_trozos_sin_content_length_tambien_se_corta(oficina: TestClie
     r = oficina.post("/api/terceros/importar-foto", content=trozos(),
                      headers={"Content-Type": "multipart/form-data; boundary=zzz"})
     assert r.status_code == 413
+
+
+def test_todas_las_paginas_enlazan_el_codigo_fuente(settings: Settings) -> None:
+    """AGPL-3.0 §13: quien usa la app por la red tiene que poder conseguir su código (también sin sesión)."""
+    with TestClient(create_app(settings), base_url="https://testserver") as c:
+        r = c.get("/login")
+    assert 'href="https://github.com/SeveCod/deca-oss"' in r.text and "Código fuente" in r.text
+
+
+def test_el_enlace_al_codigo_se_configura(settings: Settings) -> None:
+    s = settings.model_copy(update={"codigo_fuente_url": "https://git.example.com/mi-fork"})
+    with TestClient(create_app(s), base_url="https://testserver") as c:
+        assert 'href="https://git.example.com/mi-fork"' in c.get("/login").text

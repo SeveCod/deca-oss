@@ -5,6 +5,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## Sin publicar
 
+### Añadido
+- Enlace «Código fuente» en el pie de todas las páginas (AGPL-3.0 §13), configurable con `CODIGO_FUENTE_URL`
+  (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
+
 ### Cambiado
 - El conductor de un DeCA tiene que ser un usuario con rol de conductor (la interfaz ya solo ofrecía esos; ahora
   lo exige también el servicio, al crear, editar y modificar). Al modificar se comprueba además que el cargador y
