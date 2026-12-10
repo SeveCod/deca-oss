@@ -8,6 +8,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 # Solo lo que sube un móvil; el resto de decodificadores de Pillow (TIFF, GIF, BMP, JPEG 2000…) no se alcanza
 FORMATOS_ADMITIDOS = ["JPEG", "PNG"]
+# Una foto de móvil no pasa de 40 Mpx. Es también el tope de lo que se decodifica: un PNG de pocos KB y
+# 13000×13000 px ocuparía más de 1,5 GB. El JPEG se decodifica ya reducido (hasta 1/8 de lado), así que cuenta su
+# tamaño a esa escala; el PNG no se puede reducir al decodificar y cuenta entero.
+MAX_PIXELES_FOTO = 40_000_000
 
 CALIDAD_JPEG = 85
 
@@ -19,6 +23,9 @@ def preparar_imagen(datos: bytes, lado_max: int = 2000) -> bytes:
     """
     try:
         img = Image.open(io.BytesIO(datos), formats=FORMATOS_ADMITIDOS)
+        reduccion = 64 if img.format == "JPEG" else 1
+        if img.width * img.height > MAX_PIXELES_FOTO * reduccion:
+            raise ValueError(f"La imagen mide {img.width}×{img.height} px: demasiado grande para una foto")
         if max(img.size) > lado_max:
             # JPEG: decodifica ya a 1/2, 1/4 o 1/8 sin bajar de lado_max (una foto de 12 Mpx no pasa por 36 MB de RGB)
             escala = lado_max / max(img.size)
