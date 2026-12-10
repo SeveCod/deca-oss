@@ -1,13 +1,14 @@
 # Configuración
 
-Toda la configuración sale de variables de entorno o de un fichero `.env` en el **directorio de trabajo**
-desde el que se lanza la app (por eso los comandos de mantenimiento se ejecutan con `cd /opt/deca` antes).
+Toda la configuración sale de variables de entorno, del fichero de `DECA_CONFIG` o de un fichero `.env` en el
+**directorio de trabajo** desde el que se lanza la app. Docker y la instalación con systemd usan `DECA_CONFIG`
+(`/data/deca.env` y `/opt/deca/data/deca.env`): los comandos de mantenimiento a mano llevan esa variable.
 La fuente de verdad es `deca/config.py` (`Settings`): cada campo se fija con la variable homónima en
 mayúsculas. Las variables de entorno ganan a las del `.env`.
 
 El asistente `python -m deca configurar` escribe los datos básicos (empresa, URL, claves) en el `.env` del
 directorio de trabajo o, si está definida, en el fichero de `DECA_CONFIG` (la imagen Docker la fija en
-`/data/deca.env`, dentro del volumen). Orden de prioridad: entorno del proceso > fichero de `DECA_CONFIG` >
+`/data/deca.env`, dentro del volumen; la unidad systemd de ejemplo, en `/opt/deca/data/deca.env`). Orden de prioridad: entorno del proceso > fichero de `DECA_CONFIG` >
 `.env` > valor por defecto. Si `DECA_CONFIG` apunta a un fichero que no existe, se avisa en el log al arrancar la
 app y en `estado`, y se sigue con el resto. `python -m deca estado` enseña lo que la app ve, sin secretos.
 
