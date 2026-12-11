@@ -161,6 +161,9 @@ def create_app(settings: Settings) -> FastAPI:
             return Response("Petición de otro origen", status_code=403, media_type="text/plain")
         resp: Response = await call_next(request)
         resp.headers.setdefault("Content-Security-Policy", CSP)
+        # También detrás de Caddy o Traefik, no solo con la plantilla de nginx (que las pone igual)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
         return resp
 
     for modulo in (routes_publico, routes_auth, routes_fichas, routes_decas, routes_conductor,

@@ -34,7 +34,7 @@ efectivo**. El PDF los rotula así.
 | Art. 6 | Dato | En la app |
 | --- | --- | --- |
 | a | Cargador contractual: nombre o razón social, NIF y domicilio | Se elige siempre de la ficha del cargador (quien contrata y paga el porte, no necesariamente el remitente); nunca se toma el NIF de la foto. |
-| b | Transportista efectivo: razón social y NIF | Fijo para la instalación: `EMPRESA_RAZON_SOCIAL`, `EMPRESA_NIF`, `EMPRESA_DOMICILIO`. |
+| b | Transportista efectivo: razón social y NIF | Fijo para la instalación: `EMPRESA_RAZON_SOCIAL`, `EMPRESA_NIF` y, si se pone, `EMPRESA_DOMICILIO` (la norma no lo pide: vacío vale; el asistente lo pregunta porque lo normal es ponerlo, y `PENDIENTE` impide emitir porque es que no se ha configurado). |
 | c | Lugar de origen y de destino | De la foto, confirmado por una persona; uno por línea de envío. |
 | d | Naturaleza y peso de la mercancía (u otra magnitud si el peso exacto es difícil) | De la foto, confirmado; uno por línea. Basta el nombre genérico del producto. |
 | e | Autorización especial de circulación, si aplica | Ficha del vehículo. |

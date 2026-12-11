@@ -45,6 +45,7 @@ def test_nginx_sirve_los_pdf_publicos_aislados() -> None:
     assert "default-src 'none'; sandbox" in cuerpo and "alias" in cuerpo
     assert "autoindex off" in cuerpo and "default_type application/pdf" in cuerpo
     assert 'Cache-Control "no-store"' in cuerpo
+    assert 'X-Robots-Tag "noindex, nofollow"' in cuerpo  # como la app: el PDF lleva NIF y direcciones
 
 
 def test_nginx_limites_de_peticiones_cuerpo_y_espera() -> None:
@@ -73,6 +74,8 @@ def test_cron_de_ejemplo_lanza_las_cuatro_tareas() -> None:
             for c, x in ((re.search(r"-m deca ([a-z-]+)", x).group(1), x) for x in lineas)}  # type: ignore[union-attr]
     assert logs["tarea-diaria"] == "tareas.log" and logs["backup"] == "backup.log"
     assert logs["vigilar"] == "vigilar.log"
+    # La redirección crea el log con la umask de cron (022): legible por todos sin esto
+    assert all(" deca umask 027 && cd /opt/deca && " in x for x in lineas)
 
 
 def test_logrotate_de_ejemplo_rota_los_logs_del_cron() -> None:

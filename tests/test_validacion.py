@@ -132,3 +132,15 @@ def test_validar_art6_sin_cargador_no_juzga_el_cargador(conn: sqlite3.Connection
     sin = decas.validar_art6(deca, [], None)
     assert any("cargador" in e for e in con) and not any("cargador" in e.lower() for e in sin)
     assert "Falta la matrícula del vehículo (tractora)" in sin and "El DeCA necesita al menos un envío" in sin
+
+
+def test_el_domicilio_del_transportista_vacio_no_impide_emitir(
+    conn: sqlite3.Connection, settings: Settings, usuario_oficina: Usuario, hacer_form: Callable[..., DecaForm],
+) -> None:
+    """Art. 6 b) solo pide razón social y NIF del transportista (LEGAL.md): vacío vale; solo ``PENDIENTE`` (sin
+    configurar) impide emitir. El asistente lo pide igualmente porque lo normal es ponerlo."""
+    sin_domicilio = settings.model_copy(update={"empresa_domicilio": ""})
+    assert sin_domicilio.empresa_completa
+    b = decas.crear_borrador(conn, hacer_form(), usuario_oficina, sin_domicilio)
+    deca, envios, cargador = decas.obtener(conn, b.id)
+    assert decas.validar_art6(deca, envios, cargador) == []

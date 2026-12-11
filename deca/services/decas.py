@@ -427,7 +427,7 @@ def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador | None) -> 
             if len(getattr(e, campo) or "") > MAX_TEXTO_ENVIO:
                 errores.append(f"Envío {i}: {nombre} supera los {MAX_TEXTO_ENVIO} caracteres")
 
-    textos = [] if cargador is None else [
+    textos: list[tuple[str, str | None]] = [] if cargador is None else [
         ("razón social del cargador", cargador.razon_social), ("NIF del cargador", cargador.nif),
         ("domicilio del cargador", cargador.domicilio),
     ]

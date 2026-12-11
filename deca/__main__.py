@@ -22,7 +22,7 @@ from deca import configurar, db
 from deca.config import Settings
 from deca.models import Rol
 from deca.services.decas import DecaError
-from deca.tiempo import iso_utc
+from deca.tiempo import ahora_utc, iso_utc
 
 log = logging.getLogger("deca.cli")
 
@@ -98,10 +98,27 @@ def _cmd_crear_usuario(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _hecha_hoy(settings: Settings, accion: str) -> bool:
+    """``--una-vez-al-dia``: el bucle de tareas de Docker guarda «ya hecho hoy» en variables del shell, que se
+    pierden al reiniciar el contenedor; la auditoría no. Fecha en UTC, como el resto de horas de las tareas."""
+    from deca.services import vigilancia
+
+    if not settings.db_path.exists():
+        return False
+    with closing(db.connect(settings)) as conn:
+        cuando = vigilancia.ultima_ejecucion(conn, accion)
+    if cuando is not None and cuando.date() == ahora_utc().date():
+        log.info("Ya hecha hoy (%s UTC): no se repite", iso_utc(cuando))
+        return True
+    return False
+
+
 def _cmd_tarea_diaria(args: argparse.Namespace) -> int:
     from deca.services import tareas
 
     settings = Settings()
+    if args.una_vez_al_dia and _hecha_hoy(settings, tareas.ACCION_TAREA_DIARIA):
+        return EXIT_OK
     with closing(db.connect(settings)) as conn:
         db.migrate(conn)
         resultado = tareas.tarea_diaria(conn, settings)
@@ -178,6 +195,8 @@ def _cmd_backup(args: argparse.Namespace) -> int:
     if not settings.db_path.exists():
         log.error("No existe la BD %s", settings.db_path)
         return EXIT_ERROR
+    if args.una_vez_al_dia and _hecha_hoy(settings, tareas.ACCION_COPIA):
+        return EXIT_OK
     fichero = tareas.backup_sqlite(settings, Path(args.destino))
     with closing(db.connect(settings)) as conn:
         tareas.registrar_copia(conn, fichero)
@@ -201,6 +220,8 @@ def _cmd_backup_externo(args: argparse.Namespace) -> int:
     if not settings.db_path.exists():
         log.error("No existe la BD %s", settings.db_path)
         return EXIT_ERROR
+    if args.una_vez_al_dia and _hecha_hoy(settings, tareas.ACCION_COPIA_COMPLETA):
+        return EXIT_OK
     try:
         fichero = tareas.backup_externo(settings, Path(args.destino), Path(certificado))
     except subprocess.CalledProcessError as e:
@@ -340,10 +361,14 @@ def construir_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("tarea-diaria",
                        help="Entrega automática a DIAS_ENTREGA_AUTOMATICA días (retira la URL) y purga a "
                             "MESES_RETENCION meses")
+    s.add_argument("--una-vez-al-dia", action="store_true",
+                   help="No hace nada si ya se hizo hoy (UTC); para planificadores que pueden repetirla")
     s.set_defaults(func=_cmd_tarea_diaria)
 
     s = sub.add_parser("backup", help="Copia consistente de la BD SQLite")
     s.add_argument("--destino", required=True, help="Carpeta de destino de las copias")
+    s.add_argument("--una-vez-al-dia", action="store_true",
+                   help="No hace nada si ya se hizo hoy (UTC); para planificadores que pueden repetirla")
     s.set_defaults(func=_cmd_backup)
 
     s = sub.add_parser("backup-externo",
@@ -352,6 +377,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--certificado",
                    help="Certificado X.509 (PEM) cuya clave privada descifra (por defecto, BACKUP_EXTERNO_CERTIFICADO; "
                         "sin ninguno de los dos no hace nada)")
+    s.add_argument("--una-vez-al-dia", action="store_true",
+                   help="No hace nada si ya se hizo hoy (UTC); para planificadores que pueden repetirla")
     s.set_defaults(func=_cmd_backup_externo)
 
     s = sub.add_parser("republicar",

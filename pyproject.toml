@@ -25,6 +25,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
     "pytest>=8.2",
     "respx>=0.21",
 ]
@@ -53,3 +54,12 @@ allowed-confusables = ["×", "−", "´"]
 # Parámetros por defecto de FastAPI (Depends, Form…): se evalúan una vez por diseño, no son mutables compartidos
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Form", "fastapi.File", "fastapi.Query", "fastapi.Header"]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# Sin tipos publicados
+module = ["qrcode.*", "reportlab.*", "pyzbar.*", "zxingcpp.*"]
+ignore_missing_imports = true

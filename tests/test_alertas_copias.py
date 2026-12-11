@@ -242,3 +242,22 @@ def test_compose_y_cron_lanzan_la_copia_completa_y_app_monta_las_copias() -> Non
     assert "deca-backups:/backups" in compose["services"]["app"]["volumes"]
     cron = (RAIZ / "deploy" / "deca.cron").read_text("utf-8")
     assert re.search(r"^\d+ 3 \* \* \* deca .*-m deca backup-externo --destino \S+ >>", cron, re.MULTILINE)
+
+
+@pytest.mark.parametrize(("orden", "accion"), [(["tarea-diaria"], ACCION_TAREA_DIARIA),
+                                               (["backup", "--destino", "copias"], ACCION_COPIA)])
+def test_una_vez_al_dia_no_repite_tras_reiniciar_el_bucle(entorno: Path, orden: list[str], accion: str) -> None:
+    """El bucle de tareas de Docker perdía «ya hecho hoy» al reiniciar y repetía la tarea y la copia."""
+    assert cli.main([*orden, "--una-vez-al-dia"]) == 0
+    assert cli.main([*orden, "--una-vez-al-dia"]) == 0
+    conn = sqlite3.connect(entorno / "deca.sqlite")
+    assert conn.execute("SELECT COUNT(*) FROM auditoria WHERE accion = ?", (accion,)).fetchone()[0] == 1
+    conn.close()
+    if orden[0] == "tarea-diaria":  # (dos copias en el mismo segundo tendrían el mismo nombre)
+        assert cli.main(orden) == 0  # sin la opción, se hace siempre (cron de systemd, a mano)
+
+
+def test_el_bucle_de_compose_no_repite_las_tareas_del_dia() -> None:
+    guion = "".join(yaml.safe_load((RAIZ / "docker-compose.yml").read_text("utf-8"))["services"]["tareas"]["command"])
+    for orden in ("tarea-diaria", "backup --destino", "backup-externo --destino"):
+        assert re.search(rf"python -m deca {orden}[^&]*--una-vez-al-dia &&", guion), orden

@@ -108,10 +108,10 @@ def urls_en_foto(datos: bytes) -> list[str]:
     return [t for t in textos_en_foto(datos) if es_url(t)]
 
 
-def _pixeles(pagina: Any, clave: str | tuple[str, ...]) -> int:
+def _pixeles(pagina: Any, clave: str | list[str] | tuple[str, ...]) -> int:
     """Ancho × alto declarados por la imagen (``/Width``, ``/Height``) sin decodificarla. ``clave`` es la
     de ``pagina.images``: un nombre, o la ruta de nombres si la imagen va dentro de un formulario."""
-    ruta = clave if isinstance(clave, tuple) else (clave,)
+    ruta = (clave,) if isinstance(clave, str) else tuple(clave)
     recursos = pagina["/Resources"]
     for nombre in ruta[:-1]:
         recursos = recursos["/XObject"][nombre].get_object()["/Resources"]

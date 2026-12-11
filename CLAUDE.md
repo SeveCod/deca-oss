@@ -24,6 +24,7 @@ uv sync                                        # .venv con Python 3.12
 uv run pytest                                  # suite completa, sin red (los e2e: DECA_E2E=1, ver tests/e2e)
 uv run pytest tests/test_generar.py -k modificar
 uvx ruff@0.17.6 check .                        # lint (reglas en pyproject.toml; la CI usa esta versión)
+uv run mypy deca                               # tipos (la CI lo exige)
 uv run python -m deca configurar               # asistente: empresa, URL, claves, usuario de oficina
 uv run python -m deca serve --reload           # http://127.0.0.1:8010
 uv run python -m deca estado                   # versión y configuración efectiva, sin secretos
