@@ -89,7 +89,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ### Corregido
 - Privacidad: los valores de la query (la matrícula del filtro del listado, fechas) ya no llegan al log de accesos
-  de uvicorn ni al de nginx (la plantilla define `log_format deca_sin_consulta`, sin query ni referer).
+  de uvicorn ni al de nginx (la plantilla define `log_format deca_sin_consulta`, sin query ni referer, y deja el
+  `error_log` en `crit`: nginx copia la petición entera a cada error).
 - Los logs de error de la web tapan el secreto de `/telegram/webhook/…` y de `/c/…` en la ruta, como ya hacía el
   access log.
 - `/hoy` del bot enseña al conductor lo mismo que su pantalla de la web: también un DeCA generado para mañana o
