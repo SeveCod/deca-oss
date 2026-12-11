@@ -308,3 +308,14 @@ def test_con_telegram_y_sin_latido_tambien_avisa(tmp_path: Path, monkeypatch: py
 def test_en_compose_vigilar_comprueba_la_app_por_la_red() -> None:
     compose = yaml.safe_load((RAIZ / "docker-compose.yml").read_text("utf-8"))
     assert compose["services"]["tareas"]["environment"]["APP_HEALTHZ_URL"] == "http://app:8010/healthz"
+
+
+def test_estado_no_da_por_buena_la_copia_completa_sin_el_certificado(
+        entorno: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Tras perder el volumen de Docker la línea de configuración puede seguir y el certificado no."""
+    monkeypatch.setenv("BACKUP_EXTERNO_CERTIFICADO", str(tmp_path / "perdido.pem"))
+    capsys.readouterr()
+    assert cli.main(["estado"]) == 0
+    texto = capsys.readouterr().out + caplog.text
+    assert "copia_completa: no (falta el certificado)" in texto and "No existe el certificado" in texto

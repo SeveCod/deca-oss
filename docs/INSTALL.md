@@ -394,7 +394,11 @@ a emitir los que hagan falta).
 Tras perder el disco o el volumen: BD, PDF archivados, fotos y DeCA de terceros. Descifra la copia fuera del
 servidor (arriba) y sube `deca.tar.gz`. La copia no lleva `data/public` (son duplicados del archivo):
 `republicar` vuelve a publicar, desde el archivo y comprobados contra su hash, los PDF de los DeCA con la URL
-activa. La configuración (`deca.env`) y `secret_key` no van en la copia: se quedan los de la instalación.
+activa. La configuración (`deca.env`), `secret_key` y el certificado no van en la copia: si se perdieron con el
+disco o el volumen, antes de restaurar vuelve a ejecutar `configurar` (con los mismos datos de empresa y
+`BASE_URL`) y a instalar el certificado (arriba). Por eso conviene guardar fuera de la máquina, junto a la clave
+privada, una copia de `deca.env` (lleva secretos: trátala como la clave) y del certificado público. Sin
+`secret_key` solo se cierran las sesiones abiertas.
 
 Con systemd:
 

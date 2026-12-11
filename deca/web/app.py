@@ -43,6 +43,12 @@ STATIC_DIR = Path(__file__).with_name("static")
 
 # Rutas con un secreto dentro: el webhook de Telegram y el enlace privado del cargador (/c/<token>)
 _RUTA_SECRETA = re.compile(r"(/telegram/webhook/|/c/)[^\s?\"/]+")
+# Valores de la query (filtros del listado: matrícula, fechas…): datos de trabajo, fuera del access log
+_VALOR_CONSULTA = re.compile(r"([?&][^=&\s\"]+=)[^&\s\"]*")
+
+
+def _tapar(texto: str) -> str:
+    return _VALOR_CONSULTA.sub(r"\1***", _RUTA_SECRETA.sub(r"\1***", texto))
 
 
 # El mismo tope que ``client_max_body_size 25m`` de la plantilla de nginx: con Docker se llega a uvicorn sin proxy
@@ -84,7 +90,8 @@ class LimiteCuerpo:
 
 
 class FiltroRutasSecretas(logging.Filter):
-    """Tapa el secreto de ``/telegram/webhook/<secreto>`` y de ``/c/<token>`` en el access log de uvicorn.
+    """Tapa el secreto de ``/telegram/webhook/<secreto>`` y de ``/c/<token>``, y los valores de la query (la
+    matrícula del filtro del listado, por ejemplo), en el access log de uvicorn.
 
     uvicorn escribe ``logger.info('%s - "%s %s HTTP/%s" %d', cliente, metodo, ruta, version, estado)``:
     la ruta va en ``record.args``, así que se sustituye ahí (y en ``record.msg`` por si otro formato
@@ -92,10 +99,10 @@ class FiltroRutasSecretas(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
-            record.msg = _RUTA_SECRETA.sub(r"\1***", record.msg)
+            record.msg = _tapar(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(
-                _RUTA_SECRETA.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args
+                _tapar(a) if isinstance(a, str) else a for a in record.args
             )
         return True
 
