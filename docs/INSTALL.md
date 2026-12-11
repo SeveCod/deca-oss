@@ -393,7 +393,9 @@ a emitir los que hagan falta).
 
 ### Restaurar la copia completa
 
-Tras perder el disco o el volumen: BD, PDF archivados, fotos y DeCA de terceros. Descifra la copia fuera del
+Tras perder el disco o el volumen: BD, PDF archivados, fotos y DeCA de terceros. Elige la copia por fecha, la
+última de **antes** de la pérdida: si el servicio `tareas` siguió en marcha, ha hecho copias de la instalación
+vacía, mucho más pequeñas. Descifra la copia fuera del
 servidor (arriba) y sube `deca.tar.gz`. La copia no lleva `data/public` (son duplicados del archivo):
 `republicar` vuelve a publicar, desde el archivo y comprobados contra su hash, los PDF de los DeCA con la URL
 activa. La configuración (`deca.env`), `secret_key` y el certificado no van en la copia: si se perdieron con el

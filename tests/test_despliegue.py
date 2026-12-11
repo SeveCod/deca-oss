@@ -40,6 +40,13 @@ def test_nginx_no_registra_las_rutas_con_secreto(prefijo: str) -> None:
     assert "access_log off;" in _location(prefijo)
 
 
+def test_nginx_error_log_solo_lo_critico() -> None:
+    """Cada línea del error_log lleva la petición con su query (la matrícula del filtro): solo ``crit``."""
+    texto = (RAIZ / "deploy" / "nginx-deca.conf").read_text("utf-8")
+    niveles = re.findall(r"^\s*error_log\s+\S+(?:\s+(\w+))?;", texto, re.MULTILINE)
+    assert niveles and all(n == "crit" for n in niveles)
+
+
 def test_nginx_registra_sin_query_ni_referer() -> None:
     """La matrícula del filtro del listado va en la query: el log de accesos de nginx no la guarda."""
     texto = (RAIZ / "deploy" / "nginx-deca.conf").read_text("utf-8")
