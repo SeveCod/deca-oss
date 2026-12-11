@@ -207,3 +207,18 @@ def test_las_rutas_web_no_llaman_a_telegram_en_linea() -> None:
             if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
                     and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == "telegram"):
                 assert nodo.func.attr in permitidas, f"{fichero.name}:{nodo.lineno} llama a telegram.{nodo.func.attr}"
+
+
+def test_los_estados_modificables_viven_en_un_solo_sitio() -> None:
+    """El botón «Modificar», las rutas y ``modificar()`` usan ``decas.ESTADOS_MODIFICABLES``: con la lista copiada
+    a mano en cada sitio (había 4) el botón y la regla podían divergir."""
+    raiz = Path(__file__).parent.parent / "deca"
+    literal = re.compile(r"""[(\[]\s*["']generado["']\s*,\s*["']en_ruta["']\s*[)\]]""")
+    copias = [f"{f.relative_to(raiz)}:{n}" for f in [*raiz.rglob("*.py"), *raiz.rglob("*.html")]
+              for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+              if literal.search(linea) and "ESTADOS_MODIFICABLES" not in linea]
+    permitidas = {"services/decas.py"}  # entregar_vencidos y la búsqueda de abiertos: otra regla, no «modificable»
+    assert [c for c in copias if c.split(":")[0] not in permitidas] == []
+    from deca.services import decas
+
+    assert decas.ESTADOS_MODIFICABLES == ("generado", "en_ruta")

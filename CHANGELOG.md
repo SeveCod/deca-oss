@@ -22,6 +22,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Docker: el servicio `app` monta también el volumen de copias (`/backups`); antes una copia lanzada con
   `docker compose exec app` acababa en un volumen anónimo y `estado` la daba por buena.
 - Los errores de configuración ya no repiten el valor rechazado (podía ser un secreto).
+- Interno: los estados desde los que se modifica un DeCA están en una constante (`ESTADOS_MODIFICABLES`) que usan
+  el servicio, las rutas y el botón del detalle (antes, la lista copiada en 4 sitios). La revisión de un
+  formulario ilegible ya no filtra los errores del art. 6 buscando palabras en el mensaje.
+- Docs: `FORWARDED_ALLOW_IPS` sí lo lee la unidad systemd de ejemplo (CONFIGURACION.md decía lo contrario).
 - La CI ejecuta también los tests e2e en Chromium (Playwright fijado); un test saltado cuenta como fallo.
 - Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
   el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).
