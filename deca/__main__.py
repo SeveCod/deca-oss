@@ -52,9 +52,16 @@ def _avisar_sin_alertas(settings: Settings) -> None:
     if not settings.canales_de_alerta:
         log.warning("Las alertas no salen de la máquina: configura HEARTBEAT_URL (monitor externo) o el bot de "
                     "Telegram (docs/INSTALL.md, «Monitor y alertas»)")
-    if not settings.backup_externo_certificado.strip():
+    elif not settings.heartbeat_url:  # Telegram lo manda vigilar: si se para vigilar (o tareas), nadie avisa
+        log.warning("Sin HEARTBEAT_URL nadie avisa si se paran las tareas o la propia vigilancia: configura un "
+                    "monitor de latidos (docs/INSTALL.md, «Monitor y alertas»)")
+    certificado = settings.backup_externo_certificado.strip()
+    if not certificado:
         log.warning("Sin BACKUP_EXTERNO_CERTIFICADO solo se copia la BD: los PDF archivados (conservación de un año) "
                     "no tienen copia (docs/INSTALL.md, «Copias»)")
+    elif not Path(certificado).is_file():  # p. ej. tras perder el volumen de Docker: la copia completa fallará
+        log.warning("No existe el certificado de BACKUP_EXTERNO_CERTIFICADO (%s): no se hace la copia completa",
+                    certificado)
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
@@ -250,6 +257,13 @@ def _cmd_republicar(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _copia_completa(settings: Settings) -> str:
+    certificado = settings.backup_externo_certificado.strip()
+    if not certificado:
+        return "no"
+    return "sí" if Path(certificado).is_file() else "no (falta el certificado)"
+
+
 def _cmd_estado(args: argparse.Namespace) -> int:
     """Versión y estado de la configuración, sin secretos (lo que ``/healthz`` ya no publica)."""
     settings = Settings()
@@ -261,7 +275,7 @@ def _cmd_estado(args: argparse.Namespace) -> int:
         f"empresa_completa: {si_no[settings.empresa_completa]}\n"
         f"telegram: {si_no[settings.telegram_activo]}\n"
         f"alertas: {', '.join(settings.canales_de_alerta) or 'ninguna (solo el log)'}\n"
-        f"copia_completa: {si_no[bool(settings.backup_externo_certificado.strip())]}\n"
+        f"copia_completa: {_copia_completa(settings)}\n"
         f"lectura_fotos: {si_no[bool(settings.openrouter_api_key.strip())]}\n"
         f"base_url: {settings.base_url}\n"
         f"data_dir: {settings.data_dir}\n"

@@ -289,13 +289,15 @@ Dos comprobaciones externas, porque cada una ve cosas distintas:
    ellos no se retiran las URL vencidas ni se purga ni se copia). Crea un control de latidos en un monitor
    externo (healthchecks.io, o un monitor «Push» de Uptime Kuma) con periodo de 5 minutos y un margen de
    15–30, y pon su URL en `HEARTBEAT_URL`. `vigilar` la llama cada 5 minutos mientras no haya ningún fallo de
-   la máquina (lectura de fotos caída, tarea diaria, copia o copia completa con más de 26 h): si las tareas se
-   paran o algo de eso falla, el latido falta y el monitor te avisa por su canal (correo, SMS…), con o sin
-   Telegram.
+   la máquina (la app no responde en su `/healthz`, lectura de fotos caída, tarea diaria, copia o copia
+   completa con más de 26 h, cola de Telegram atascada más de 30 min): si las tareas se paran o algo de eso
+   falla, el latido falta y el monitor te avisa por su canal (correo, SMS…), con o sin Telegram. Con el latido,
+   el monitor HTTP del punto 1 es un respaldo: el latido ya cubre la app caída.
 
 Con el bot de Telegram activo, `vigilar` avisa además a oficina del motivo concreto y lo recuerda mientras dure.
-Sin Telegram ni `HEARTBEAT_URL`, las alertas solo quedan en el log de la máquina: `python -m deca estado`
-(línea `alertas:`) y el arranque de la app lo avisan.
+Sin `HEARTBEAT_URL`, si se paran las tareas o la propia vigilancia nadie se entera (con Telegram tampoco: lo
+manda `vigilar`); sin ninguno de los dos, las alertas solo quedan en el log. `python -m deca estado` (línea
+`alertas:`) y el arranque de la app lo avisan.
 
 Prueba que el aviso llega: para el servicio de tareas (`docker compose stop tareas`, o comenta el cron) y espera
 a que el monitor dé el latido por perdido; luego vuelve a arrancarlo.
@@ -392,7 +394,11 @@ a emitir los que hagan falta).
 Tras perder el disco o el volumen: BD, PDF archivados, fotos y DeCA de terceros. Descifra la copia fuera del
 servidor (arriba) y sube `deca.tar.gz`. La copia no lleva `data/public` (son duplicados del archivo):
 `republicar` vuelve a publicar, desde el archivo y comprobados contra su hash, los PDF de los DeCA con la URL
-activa. La configuración (`deca.env`) y `secret_key` no van en la copia: se quedan los de la instalación.
+activa. La configuración (`deca.env`), `secret_key` y el certificado no van en la copia: si se perdieron con el
+disco o el volumen, antes de restaurar vuelve a ejecutar `configurar` (con los mismos datos de empresa y
+`BASE_URL`) y a instalar el certificado (arriba). Por eso conviene guardar fuera de la máquina, junto a la clave
+privada, una copia de `deca.env` (lleva secretos: trátala como la clave) y del certificado público. Sin
+`secret_key` solo se cierran las sesiones abiertas.
 
 Con systemd:
 

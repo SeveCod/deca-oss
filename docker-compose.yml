@@ -53,6 +53,7 @@ services:
         required: false
     environment:
       DATA_DIR: /data
+      APP_HEALTHZ_URL: http://app:8010/healthz   # vigilar comprueba la app por la red de compose
     volumes:
       - deca-data:/data
       - deca-backups:/backups

@@ -93,6 +93,7 @@ def settings(tmp_path: Path) -> Settings:
         empresa_nif=NIF_TRANSPORTISTA,
         empresa_domicilio=DOMICILIO_TRANSPORTISTA,
         telegram_oficina_espera_min=0,  # la espera de oficina se prueba aparte (test_terceros)
+        app_healthz_url="",  # vigilar no consulta la app: sin red (test_alertas_copias lo prueba aparte)
     )
     s.preparar_directorios()
     return s

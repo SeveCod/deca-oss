@@ -40,6 +40,15 @@ def test_nginx_no_registra_las_rutas_con_secreto(prefijo: str) -> None:
     assert "access_log off;" in _location(prefijo)
 
 
+def test_nginx_registra_sin_query_ni_referer() -> None:
+    """La matrícula del filtro del listado va en la query: el log de accesos de nginx no la guarda."""
+    texto = (RAIZ / "deploy" / "nginx-deca.conf").read_text("utf-8")
+    formato = re.search(r"log_format deca_sin_consulta (.*?);", texto, re.DOTALL).group(1)  # type: ignore[union-attr]
+    assert "$uri" in formato and "$request " not in formato and "$request_uri" not in formato
+    assert "$http_referer" not in formato and "$args" not in formato and "$query_string" not in formato
+    assert "access_log /var/log/nginx/access.log deca_sin_consulta;" in texto
+
+
 def test_nginx_sirve_los_pdf_publicos_aislados() -> None:
     cuerpo = _location("^~ /d/")
     assert "default-src 'none'; sandbox" in cuerpo and "alias" in cuerpo

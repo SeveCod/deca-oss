@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 import respx
 import yaml
@@ -261,3 +262,60 @@ def test_el_bucle_de_compose_no_repite_las_tareas_del_dia() -> None:
     guion = "".join(yaml.safe_load((RAIZ / "docker-compose.yml").read_text("utf-8"))["services"]["tareas"]["command"])
     for orden in ("tarea-diaria", "backup --destino", "backup-externo --destino"):
         assert re.search(rf"python -m deca {orden}[^&]*--una-vez-al-dia &&", guion), orden
+
+
+def test_backup_externo_una_vez_al_dia_no_repite(entorno: Path, tmp_path: Path, certificado: tuple[Path, Path],
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BACKUP_EXTERNO_CERTIFICADO", str(certificado[1]))
+    destino = tmp_path / "externo"
+    assert cli.main(["backup-externo", "--destino", str(destino), "--una-vez-al-dia"]) == 0
+    assert cli.main(["backup-externo", "--destino", str(destino), "--una-vez-al-dia"]) == 0
+    conn = sqlite3.connect(entorno / "deca.sqlite")  # el fichero no sirve: dos en el mismo segundo se llaman igual
+    assert conn.execute("SELECT COUNT(*) FROM auditoria WHERE accion = ?", (ACCION_COPIA_COMPLETA,)).fetchone()[0] == 1
+    conn.close()
+
+
+@pytest.mark.parametrize("respuesta", [503, httpx.ConnectError("caída")])
+def test_la_app_caida_corta_el_latido(conn: sqlite3.Connection, con_latido: Settings, monitor: respx.MockRouter,
+                                       respuesta: int | Exception) -> None:
+    """Con la app parada el latido seguía llegando: el monitor de tareas no veía la app caída."""
+    _primer_usuario(conn)
+    _ejecutada(conn, ACCION_TAREA_DIARIA, ACCION_COPIA)
+    con_app = con_latido.model_copy(update={"app_healthz_url": "http://app:8010/healthz"})
+    ruta = monitor.get("http://app:8010/healthz")
+    ruta.mock(side_effect=respuesta) if isinstance(respuesta, Exception) else ruta.respond(respuesta)
+    assert vigilancia.app_caida(con_app) is not None
+    vigilancia.vigilar(conn, con_app)
+    assert monitor["latido"].call_count == 0
+    ruta.respond(200)
+    vigilancia.vigilar(conn, con_app)
+    assert monitor["latido"].call_count == 1
+
+
+def test_con_telegram_y_sin_latido_tambien_avisa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                 capsys: pytest.CaptureFixture[str],
+                                                 caplog: pytest.LogCaptureFixture) -> None:
+    """Telegram lo manda vigilar: si se para vigilar (o tareas), nadie avisa. Solo el latido externo lo ve."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s" * 32)
+    assert cli.main(["estado"]) == 0
+    texto = capsys.readouterr().out + caplog.text
+    assert "alertas: telegram" in texto and "Sin HEARTBEAT_URL nadie avisa" in texto
+
+
+def test_en_compose_vigilar_comprueba_la_app_por_la_red() -> None:
+    compose = yaml.safe_load((RAIZ / "docker-compose.yml").read_text("utf-8"))
+    assert compose["services"]["tareas"]["environment"]["APP_HEALTHZ_URL"] == "http://app:8010/healthz"
+
+
+def test_estado_no_da_por_buena_la_copia_completa_sin_el_certificado(
+        entorno: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture) -> None:
+    """Tras perder el volumen de Docker la línea de configuración puede seguir y el certificado no."""
+    monkeypatch.setenv("BACKUP_EXTERNO_CERTIFICADO", str(tmp_path / "perdido.pem"))
+    capsys.readouterr()
+    assert cli.main(["estado"]) == 0
+    texto = capsys.readouterr().out + caplog.text
+    assert "copia_completa: no (falta el certificado)" in texto and "No existe el certificado" in texto

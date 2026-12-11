@@ -1526,3 +1526,19 @@ def test_redireccion_a_url_malformada_es_descarga_fallida(settings: Settings) ->
         mock.get(URL_DECA).respond(302, headers={"location": "https://[roto/x"})
         with pytest.raises(terceros.DescargaFallida, match="no es válida"):
             terceros.descargar_pdf(URL_DECA, settings)
+
+
+class _Obj(dict):  # type: ignore[type-arg]
+    def get_object(self) -> _Obj:
+        return self
+
+
+@pytest.mark.parametrize("clave", [["/Fm0", "/Im1"], ("/Fm0", "/Im1")])
+def test_pixeles_de_una_imagen_dentro_de_un_formulario(clave: list[str] | tuple[str, ...]) -> None:
+    """pypdf da la clave de una imagen anidada como lista de nombres (no tupla): antes ``_pixeles`` la tomaba por
+    un nombre suelto y fallaba al buscarla."""
+    imagen = _Obj({"/Width": 40, "/Height": 30})
+    formulario = _Obj({"/Resources": {"/XObject": {"/Im1": imagen}}})
+    pagina = {"/Resources": {"/XObject": {"/Fm0": formulario}}}
+    assert qr_lector._pixeles(pagina, clave) == 1200
+    assert qr_lector._pixeles({"/Resources": {"/XObject": {"/Im1": imagen}}}, "/Im1") == 1200

@@ -45,6 +45,10 @@ log = logging.getLogger(__name__)
 # Desde estos estados un DeCA se corrige con ``modificar()`` (versión nueva). Lo usan el servicio, las rutas y la
 # plantilla del detalle: una sola lista para que el botón y la regla no diverjan.
 ESTADOS_MODIFICABLES: tuple[EstadoDeca, ...] = ("generado", "en_ruta")
+# Oficina puede anular un borrador o un DeCA aún vivo (el servicio y el botón del detalle)
+ESTADOS_ANULABLES: tuple[EstadoDeca, ...] = ("borrador", *ESTADOS_MODIFICABLES)
+# No son documentos que enseñar en una lista del día: el borrador no se ha emitido y el sustituido tiene sucesor
+ESTADOS_SIN_DOCUMENTO: tuple[EstadoDeca, ...] = ("borrador", "sustituido")
 
 
 class DecaError(Exception):
@@ -266,12 +270,17 @@ def buscar(
 ESTADOS_SUGERENCIAS: tuple[EstadoDeca, ...] = ("generado", "en_ruta", "entregado", "sustituido")
 
 
+def emitidos_del_dia(conn: sqlite3.Connection, dia: date, conductor_id: int | None = None) -> list[Deca]:
+    """DeCA del día que son documentos (también anulados o entregados): lo que enseñan la web y el bot."""
+    return [d for d in buscar(conn, desde=dia, hasta=dia, conductor_id=conductor_id)
+            if d.estado not in ESTADOS_SIN_DOCUMENTO]
+
+
 def del_conductor(conn: sqlite3.Connection, conductor_id: int, hoy: date) -> list[Deca]:
     """Lo que un conductor lleva entre manos, igual en la web y en el bot: sus DeCA emitidos de hoy (también
     anulados o entregados) y los que siguen abiertos (generados o en ruta) de cualquier otro día, por ejemplo
     uno de ayer sin cerrar o uno de mañana. Cronológico. Los borradores no: no son documentos."""
-    de_hoy = [d for d in buscar(conn, desde=hoy, hasta=hoy, conductor_id=conductor_id)
-              if d.estado not in ("borrador", "sustituido")]
+    de_hoy = emitidos_del_dia(conn, hoy, conductor_id)
     abiertos = [d for estado in ("generado", "en_ruta")
                 for d in buscar(conn, estado=estado, conductor_id=conductor_id) if d.fecha_transporte != hoy]
     return sorted(de_hoy + abiertos, key=lambda d: (d.fecha_transporte, d.id))
@@ -811,7 +820,7 @@ def anular(conn: sqlite3.Connection, settings: Settings, deca_id: int, motivo: s
         campos["url_desactivada_en"] = ahora
     with transaccion(conn):
         anulado = _transicion(
-            conn, deca_id, usuario, ("borrador", "generado", "en_ruta"), "anular", "anular", **campos,
+            conn, deca_id, usuario, ESTADOS_ANULABLES, "anular", "anular", **campos,
         )
         if anulado.tiene_numero:  # un borrador anulado nunca llegó a nadie
             notificaciones.encolar_deca(conn, settings, deca_id, "anulado", motivo)
