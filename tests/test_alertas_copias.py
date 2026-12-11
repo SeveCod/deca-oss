@@ -85,6 +85,21 @@ def test_los_reintentos_de_una_persona_no_cortan_el_latido(conn: sqlite3.Connect
     assert monitor["latido"].call_count == 1
 
 
+def test_la_cola_de_telegram_parada_corta_el_latido(conn: sqlite3.Connection, con_latido: Settings,
+                                                    monitor: respx.MockRouter) -> None:
+    """Si solo falla telegram-cola (su línea de cron), los avisos se acumulan: antes no lo veía nadie."""
+    _primer_usuario(conn)
+    _ejecutada(conn, ACCION_TAREA_DIARIA, ACCION_COPIA)
+    vencido = iso_utc(ahora_utc() - timedelta(minutes=vigilancia.ESPERA_MIN + 5))
+    conn.execute("INSERT INTO notificaciones (chat_id, tipo, proximo_intento_en, creado_en)"
+                 " VALUES ('1', 'generado', ?, ?)", (vencido, vencido))
+    assert vigilancia.cola_parada(conn, ahora_utc()) is not None
+    vigilancia.vigilar(conn, con_latido)
+    assert monitor["latido"].call_count == 0
+    conn.execute("UPDATE notificaciones SET proximo_intento_en = ?", (iso_utc(ahora_utc() + timedelta(minutes=5)),))
+    assert vigilancia.cola_parada(conn, ahora_utc()) is None  # un reintento aplazado no es un atasco
+
+
 def test_sin_heartbeat_url_no_hay_red(conn: sqlite3.Connection, settings: Settings) -> None:
     with respx.mock(assert_all_mocked=True):  # cualquier petición fallaría
         assert vigilancia.vigilar(conn, settings) == []

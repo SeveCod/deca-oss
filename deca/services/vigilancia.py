@@ -1,6 +1,6 @@
 """Vigilancia: avisa a oficina por Telegram cuando la lectura de albaranes falla en bloque o se repite, cuando
-la tarea diaria, la copia de la BD o la copia completa (si está configurada) llevan más de un día sin ejecutarse y
-cuando el login frena a un usuario por PIN fallidos desde varias IP.
+la tarea diaria, la copia de la BD o la copia completa (si está configurada) llevan más de un día sin ejecutarse,
+cuando la cola de avisos de Telegram no avanza y cuando el login frena a un usuario por PIN fallidos desde varias IP.
 
 Si no salta ninguna regla, hace un GET a ``HEARTBEAT_URL`` (latido para un monitor externo): si el planificador se
 para o algo falla, el latido falta y el monitor avisa, también sin Telegram.
@@ -110,6 +110,17 @@ def copia_completa_parada(conn: sqlite3.Connection, ahora: datetime) -> str | No
             "(cron o servicio de tareas) y el certificado de BACKUP_EXTERNO_CERTIFICADO.")
 
 
+def cola_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    """Avisos de Telegram que debían haber salido hace más de ``ESPERA_MIN`` minutos: ``telegram-cola`` no corre
+    (los reintentos fallidos aplazan ``proximo_intento_en``, así que no cuentan como atasco)."""
+    n = conn.execute("SELECT COUNT(*) FROM notificaciones WHERE estado = 'pendiente' AND proximo_intento_en < ?",
+                     (_hace(ahora, ESPERA_MIN),)).fetchone()[0]
+    if not n:
+        return None
+    return (f"Hay {n} avisos de Telegram sin enviar desde hace más de {ESPERA_MIN} min: la orden telegram-cola no "
+            "se ejecuta. Revisa el cron o el servicio de tareas.")
+
+
 def login_frenado(conn: sqlite3.Connection, ahora: datetime) -> str | None:
     """Algún usuario ha llegado al freno por usuario del login en los últimos ``ESPERA_MIN`` minutos: muchos PIN
     fallidos desde varias IP, que es lo que hace quien prueba PIN en vez de quien se equivoca."""
@@ -125,11 +136,11 @@ def login_frenado(conn: sqlite3.Connection, ahora: datetime) -> str | None:
 
 
 _REGLAS = {"lectura": lectura_fallida, "reintentos": reintentos, "tarea_diaria": tarea_diaria_parada,
-           "copia": copia_parada, "copia_completa": copia_completa_parada, "login": login_frenado}
+           "copia": copia_parada, "copia_completa": copia_completa_parada, "cola": cola_parada, "login": login_frenado}
 _ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN, "copia_completa": ESPERA_TAREAS_MIN}
 # Fallos de la máquina, no de personas: mientras salte alguna no hay latido. Los reintentos de un conductor o un
 # login frenado no son «la app está mal» y no deben levantar la alerta del monitor.
-_SIN_LATIDO = {"lectura", "tarea_diaria", "copia", "copia_completa"}
+_SIN_LATIDO = {"lectura", "tarea_diaria", "copia", "copia_completa", "cola"}
 LATIDO_TIMEOUT_S = 10.0
 
 
