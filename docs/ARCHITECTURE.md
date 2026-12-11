@@ -23,8 +23,8 @@ infraestructura sin dominio (solo importa `config` y `numeros`) y la usa `deca/s
    - `notificaciones.py` + `telegram.py`: cola de avisos y bot.
    - `terceros.py` + `validacion_terceros.py`: DeCA emitidos por otros.
    - `exportacion.py`: `GET /api/viajes`.
-   - `tareas.py`: tarea diaria, purga y copias. `vigilancia.py`: alertas (lectura caída, tareas, copias o cola de
-     Telegram paradas, login frenado) y latido a `HEARTBEAT_URL`.
+   - `tareas.py`: tarea diaria, purga y copias. `vigilancia.py`: alertas (app caída o con ráfaga de 5xx según su
+     `/healthz`, lectura caída, tareas, copias o cola de Telegram paradas, login frenado) y latido a `HEARTBEAT_URL`.
 4. **`deca/extraccion/`**: infraestructura sin dominio (solo importa `config` y `numeros`). `imagen.preparar_imagen`
    reduce la foto (≤ 2000 px, JPEG) → `openrouter.extraer_campos` pide un JSON con esquema estricto y
    `provider.zdr = true` (sin clave no hay red; un error devuelve un resultado vacío con el motivo) →

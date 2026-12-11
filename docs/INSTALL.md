@@ -284,7 +284,9 @@ Dos comprobaciones externas, porque cada una ve cosas distintas:
 
 1. **La app responde:** un monitor HTTP (Uptime Kuma, el de tu proveedor…) contra
    `https://deca.example.com/healthz` cada 5 minutos, con GET o HEAD. Si la app cae, los conductores no pueden
-   emitir y la inspección no descarga los PDF. `/healthz` solo dice que la app y su BD responden.
+   emitir y la inspección no descarga los PDF. `/healthz` dice si la app y su BD responden y da 503 si la app
+   lleva 5 errores 500/503 en 15 min (vuelve a 200 sola al pasar la ventana; con Docker, la marca `unhealthy`
+   mientras tanto, sin reiniciarla).
 2. **Las tareas funcionan (latido):** `/healthz` no ve si el cron o el servicio `tareas` se han parado (sin
    ellos no se retiran las URL vencidas ni se purga ni se copia). Crea un control de latidos en un monitor
    externo (healthchecks.io, o un monitor «Push» de Uptime Kuma) con periodo de 5 minutos y un margen de
