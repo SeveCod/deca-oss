@@ -28,7 +28,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   `docker compose exec app` acababa en un volumen anónimo y `estado` la daba por buena.
 - Los errores de configuración ya no repiten el valor rechazado (podía ser un secreto).
 - Interno: los estados desde los que se modifica o anula un DeCA y los que no son documentos están en constantes
-  (`ESTADOS_MODIFICABLES`, `ESTADOS_ANULABLES`, `ESTADOS_SIN_DOCUMENTO`) que usan el servicio, las rutas, el bot y
+  (`ESTADOS_MODIFICABLES`, `ESTADOS_ANULABLES`, `ESTADOS_SIN_DOCUMENTO`, `ESTADOS_FINALIZADOS`) que usan el servicio, las rutas, el bot y
   la plantilla del detalle (antes, listas copiadas a mano). La revisión de un
   formulario ilegible ya no filtra los errores del art. 6 buscando palabras en el mensaje.
 - Docs: `FORWARDED_ALLOW_IPS` sí lo lee la unidad systemd de ejemplo (CONFIGURACION.md decía lo contrario).

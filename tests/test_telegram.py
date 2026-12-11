@@ -601,3 +601,17 @@ def test_hoy_del_bot_y_pantalla_del_conductor_ensenan_los_mismos_decas(
     assert r.status_code == 303
     pagina = client.get("/conductor").text
     assert all(d.numero in pagina for d in (de_hoy, manana, ayer, en_ruta)) and entregado.numero not in pagina
+
+
+def test_la_version_sustituida_no_sale_en_hoy(
+    conn: sqlite3.Connection, settings: Settings,
+    hacer_form: Callable[..., DecaForm], oficina: Usuario, lucia: Usuario,
+) -> None:
+    """Tras modificar un DeCA, /hoy (bot y oficina) y la pantalla del conductor enseñan solo la versión vigente."""
+    hoy = hoy_madrid(settings)
+    form = hacer_form(fecha_transporte=hoy, conductor_id=lucia.id)
+    viejo = decas.generar(conn, settings, decas.crear_borrador(conn, form, oficina, settings).id, oficina)
+    nuevo = decas.modificar(conn, settings, viejo.id, form, "corrige el peso", oficina)
+    assert [d.id for d in decas.emitidos_del_dia(conn, hoy)] == [nuevo.id]
+    assert [d.id for d in telegram.decas_de_hoy(conn, settings, oficina)] == [nuevo.id]
+    assert [d.id for d in decas.del_conductor(conn, lucia.id, hoy)] == [nuevo.id]

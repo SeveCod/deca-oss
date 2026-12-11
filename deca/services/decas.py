@@ -49,6 +49,8 @@ ESTADOS_MODIFICABLES: tuple[EstadoDeca, ...] = ("generado", "en_ruta")
 ESTADOS_ANULABLES: tuple[EstadoDeca, ...] = ("borrador", *ESTADOS_MODIFICABLES)
 # No son documentos que enseñar en una lista del día: el borrador no se ha emitido y el sustituido tiene sucesor
 ESTADOS_SIN_DOCUMENTO: tuple[EstadoDeca, ...] = ("borrador", "sustituido")
+# Emitidos y ya cerrados: su URL pública no está activa y, pasado el plazo de conservación, se purgan
+ESTADOS_FINALIZADOS: tuple[EstadoDeca, ...] = ("sustituido", "anulado", "entregado")
 
 
 class DecaError(Exception):

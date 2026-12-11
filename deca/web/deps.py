@@ -23,7 +23,7 @@ from deca.config import Settings
 from deca.models import Deca, Usuario
 from deca.services import fichas
 from deca.services.captura import MAX_ALBARANES, MENSAJE_QR_DECA_PAPEL
-from deca.services.decas import ESTADOS_ANULABLES, ESTADOS_MODIFICABLES
+from deca.services.decas import ESTADOS_ANULABLES, ESTADOS_FINALIZADOS, ESTADOS_MODIFICABLES
 from deca.services.pdf import fmt_peso
 from deca.tiempo import fmt_madrid
 
@@ -179,6 +179,7 @@ def crear_templates(app_nombre: str, zona: str) -> Jinja2Templates:
     env.globals["VALIDACION"] = VALIDACION
     env.globals["ESTADOS_MODIFICABLES"] = ESTADOS_MODIFICABLES
     env.globals["ESTADOS_ANULABLES"] = ESTADOS_ANULABLES
+    env.globals["ESTADOS_FINALIZADOS"] = ESTADOS_FINALIZADOS
     # Huella de app.js + app.css para la URL (?v=): Cloudflare los cachea 4 h y sin esto un deploy
     # no llega a los móviles hasta que caduca la copia
     estaticos = TEMPLATES_DIR.with_name("static")
