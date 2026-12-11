@@ -218,6 +218,8 @@ def _q(*estados: str) -> str:
     (("generado", "en_ruta"), {"services/decas.py"}),
     (("borrador", "generado", "en_ruta"), set()),
     (("borrador", "sustituido"), set()),
+    (("sustituido", "anulado", "entregado"), set()),
+    (("entregado", "anulado", "sustituido"), set()),  # el orden en que lo tenía el SQL de la purga
 ])
 def test_las_listas_de_estados_viven_en_un_solo_sitio(estados: tuple[str, ...], permitidas: set[str]) -> None:
     """Botones, rutas y servicio usan ``decas.ESTADOS_MODIFICABLES``, ``ESTADOS_ANULABLES`` y
@@ -232,3 +234,4 @@ def test_las_listas_de_estados_viven_en_un_solo_sitio(estados: tuple[str, ...], 
 
     assert decas.ESTADOS_ANULABLES == ("borrador", "generado", "en_ruta")
     assert decas.ESTADOS_SIN_DOCUMENTO == ("borrador", "sustituido")
+    assert decas.ESTADOS_FINALIZADOS == ("sustituido", "anulado", "entregado")

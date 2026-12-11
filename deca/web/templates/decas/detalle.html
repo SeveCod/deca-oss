@@ -23,7 +23,7 @@
     <p class="url-publica">{{ url_publica }}</p>
     <a class="boton grande" href="/d/{{ deca.uuid_url }}.pdf" target="_blank" rel="noopener">Abrir PDF</a>
   </div>
-  {% elif deca.estado in ("sustituido", "anulado", "entregado") and deca.generado_en %}
+  {% elif deca.estado in ESTADOS_FINALIZADOS and deca.generado_en %}
   <p class="aviso">La URL pública de esta versión ya no está activa.{% if deca.sustituido_por %}
     <a href="/decas/{{ deca.sustituido_por }}">Ver la versión vigente</a>{% endif %}</p>
   {% endif %}
