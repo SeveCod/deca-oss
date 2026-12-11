@@ -319,3 +319,12 @@ def test_estado_no_da_por_buena_la_copia_completa_sin_el_certificado(
     assert cli.main(["estado"]) == 0
     texto = capsys.readouterr().out + caplog.text
     assert "copia_completa: no (falta el certificado)" in texto and "No existe el certificado" in texto
+
+
+def test_la_rafaga_de_errores_avisa_con_su_motivo(conn: sqlite3.Connection, con_latido: Settings,
+                                                  monitor: respx.MockRouter) -> None:
+    con_app = con_latido.model_copy(update={"app_healthz_url": "http://app:8010/healthz"})
+    monitor.get("http://app:8010/healthz").respond(503, json={"ok": False, "motivo": "errores"})
+    assert "está dando errores" in (vigilancia.app_caida(con_app) or "")
+    monitor.get("http://app:8010/healthz").respond(503, json={"ok": False, "motivo": "bd"})
+    assert "no responde (HTTP 503" in (vigilancia.app_caida(con_app) or "")

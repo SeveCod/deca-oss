@@ -147,6 +147,7 @@ def _error(request: Request, status: int, titulo: str, texto: str) -> Response:
 
 def create_app(settings: Settings) -> FastAPI:
     _instalar_filtro_access_log()
+    routes_publico.olvidar_errores_5xx()
     settings.preparar_directorios()
     settings.asegurar_clave()
     conn = db.connect(settings)
@@ -214,6 +215,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(sqlite3.Error)
     async def _disco_o_bd(request: Request, exc: Exception) -> Response:
         log.error("Fallo de disco o de BD en %s", _ruta_para_log(request), exc_info=exc)
+        routes_publico.anotar_error_5xx()
         return _error(request, 503, "No se pudo completar",
                       "Fallo de disco o base de datos ocupada. Si estabas guardando o emitiendo, comprueba el resultado"
                       " antes de repetirlo; si vuelve a pasar, avisa a quien mantiene la app.")
@@ -221,6 +223,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(Exception)
     async def _inesperado(request: Request, exc: Exception) -> Response:
         log.error("Error inesperado en %s", _ruta_para_log(request), exc_info=exc)
+        routes_publico.anotar_error_5xx()
         resp = _error(request, 500, "Error interno",
                       "Algo ha fallado en la app. Si estabas guardando o emitiendo, comprueba el resultado antes de"
                       " repetirlo.")

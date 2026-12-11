@@ -11,7 +11,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   lectura, la tarea diaria o las copias fallan, el monitor avisa, también sin Telegram. `vigilar` avisa además si
   la cola de avisos de Telegram lleva más de 30 min sin avanzar (`telegram-cola` no corre) o si la propia app no
   responde en su `/healthz` (`APP_HEALTHZ_URL`; en Docker, `http://app:8010/healthz`): un solo monitor de
-  latidos cubre la app y las tareas. `estado` (línea `alertas:`) y el arranque avisan si falta `HEARTBEAT_URL`
+  latidos cubre la app y las tareas. `/healthz` da 503 (`"motivo": "errores"`) tras 5 errores 500/503 en
+  15 min, así que una ráfaga de errores de la web también avisa (antes solo iba al log). `estado` (línea `alertas:`) y el arranque avisan si falta `HEARTBEAT_URL`
   (con Telegram también: si se para `vigilar`, nadie lo manda). docs/INSTALL.md, «Monitor y alertas».
 - Copia completa cifrada diaria con `BACKUP_EXTERNO_CERTIFICADO`: el cron de ejemplo y el servicio `tareas` lanzan
   `backup-externo` cada día (sin certificado no hace nada; `estado` y el arranque avisan de que los PDF archivados

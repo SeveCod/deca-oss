@@ -175,16 +175,28 @@ def latir(settings: Settings) -> bool:
     return True
 
 
+def _motivo(r: httpx.Response) -> str:
+    try:
+        datos = r.json()
+    except ValueError:
+        return ""
+    return str(datos.get("motivo", "")) if isinstance(datos, dict) else ""
+
+
 def app_caida(settings: Settings) -> str | None:
-    """La propia app no responde en ``APP_HEALTHZ_URL`` (caída, o su BD ilegible: 503). Sin URL, no se mira."""
+    """La propia app no responde en ``APP_HEALTHZ_URL`` (caída, BD ilegible o ráfaga de 5xx: 503). Sin URL, no se
+    mira."""
     if not settings.app_healthz_url:
         return None
     try:
         with httpx.Client(timeout=LATIDO_TIMEOUT_S) as client:
-            codigo = client.get(settings.app_healthz_url).status_code
-        if codigo == 200:
+            r = client.get(settings.app_healthz_url)
+        if r.status_code == 200:
             return None
-        motivo = f"HTTP {codigo}"
+        if r.status_code == 503 and _motivo(r) == "errores":
+            return ("La app está dando errores (varios 500/503 en 15 min): mira su log; si estaban emitiendo, "
+                    "comprueba que los DeCA se guardaron.")
+        motivo = f"HTTP {r.status_code}"
     except httpx.HTTPError as e:
         motivo = type(e).__name__
     return (f"La app no responde ({motivo} en /healthz): los conductores no pueden emitir. Revisa el servicio de "
