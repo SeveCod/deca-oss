@@ -1,6 +1,9 @@
 """Vigilancia: avisa a oficina por Telegram cuando la lectura de albaranes falla en bloque o se repite, cuando
-la tarea diaria o la copia de la BD llevan más de un día sin ejecutarse y cuando el login frena a un usuario por
-PIN fallidos desde varias IP.
+la tarea diaria, la copia de la BD o la copia completa (si está configurada) llevan más de un día sin ejecutarse y
+cuando el login frena a un usuario por PIN fallidos desde varias IP.
+
+Si no salta ninguna regla, hace un GET a ``HEARTBEAT_URL`` (latido para un monitor externo): si el planificador se
+para o algo falla, el latido falta y el monitor avisa, también sin Telegram.
 
 `/healthz` no la ve (el 20-10-2026 la lectura estuvo caída casi 2 h con la web en 200). Se deduce de las
 propias fotos: sin tablas nuevas, y la auditoría (append-only) hace de memoria para no repetir el aviso
@@ -13,9 +16,11 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta
 
+import httpx
+
 from deca.config import Settings
 from deca.services import auditoria, notificaciones, telegram
-from deca.services.tareas import ACCION_COPIA, ACCION_TAREA_DIARIA
+from deca.services.tareas import ACCION_COPIA, ACCION_COPIA_COMPLETA, ACCION_TAREA_DIARIA
 from deca.tiempo import ahora_utc, iso_utc, parse_iso
 
 log = logging.getLogger("deca.vigilancia")
@@ -96,6 +101,15 @@ def copia_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
     return f"No hay copia de la BD desde {cuando} (UTC). Revisa la orden backup (cron o servicio de tareas)."
 
 
+def copia_completa_parada(conn: sqlite3.Connection, ahora: datetime) -> str | None:
+    """Solo cuenta con ``BACKUP_EXTERNO_CERTIFICADO`` puesto (``vigilar`` la omite si no)."""
+    cuando = _sin_ejecutar(conn, ahora, ACCION_COPIA_COMPLETA)
+    if cuando is None:
+        return None
+    return (f"No hay copia completa cifrada (PDF, fotos y BD) desde {cuando} (UTC). Revisa la orden backup-externo "
+            "(cron o servicio de tareas) y el certificado de BACKUP_EXTERNO_CERTIFICADO.")
+
+
 def login_frenado(conn: sqlite3.Connection, ahora: datetime) -> str | None:
     """Algún usuario ha llegado al freno por usuario del login en los últimos ``ESPERA_MIN`` minutos: muchos PIN
     fallidos desde varias IP, que es lo que hace quien prueba PIN en vez de quien se equivoca."""
@@ -111,8 +125,43 @@ def login_frenado(conn: sqlite3.Connection, ahora: datetime) -> str | None:
 
 
 _REGLAS = {"lectura": lectura_fallida, "reintentos": reintentos, "tarea_diaria": tarea_diaria_parada,
-           "copia": copia_parada, "login": login_frenado}
-_ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN}
+           "copia": copia_parada, "copia_completa": copia_completa_parada, "login": login_frenado}
+_ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN, "copia_completa": ESPERA_TAREAS_MIN}
+# Fallos de la máquina, no de personas: mientras salte alguna no hay latido. Los reintentos de un conductor o un
+# login frenado no son «la app está mal» y no deben levantar la alerta del monitor.
+_SIN_LATIDO = {"lectura", "tarea_diaria", "copia", "copia_completa"}
+LATIDO_TIMEOUT_S = 10.0
+
+
+class _FiltroLatido(logging.Filter):
+    """httpx registra cada petición con su URL (nivel INFO): la del latido lleva el token del monitor."""
+
+    url = ""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if self.url and self.url in (mensaje := record.getMessage()):
+            record.msg, record.args = mensaje.replace(self.url, "<HEARTBEAT_URL>"), None
+        return True
+
+
+_filtro_latido = _FiltroLatido()
+logging.getLogger("httpx").addFilter(_filtro_latido)
+
+
+def latir(settings: Settings) -> bool:
+    """GET a ``HEARTBEAT_URL``; devuelve si el monitor lo recibió. Sin URL, nada. Un fallo solo va al log (sin la
+    URL): el monitor ya avisará por la falta de latido."""
+    if not settings.heartbeat_url:
+        return False
+    _filtro_latido.url = settings.heartbeat_url
+    try:
+        with httpx.Client(timeout=LATIDO_TIMEOUT_S, follow_redirects=True) as client:
+            client.get(settings.heartbeat_url).raise_for_status()
+    except httpx.HTTPError as e:
+        estado = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else type(e).__name__
+        log.warning("El latido (HEARTBEAT_URL) no llegó al monitor: %s", estado)
+        return False
+    return True
 
 
 def _avisado_hace_poco(conn: sqlite3.Connection, clave: str, ahora: datetime) -> bool:
@@ -131,8 +180,12 @@ def vigilar(conn: sqlite3.Connection, settings: Settings, ahora: datetime | None
     ahora = ahora or ahora_utc()
     enviados: list[str] = []
     chats: list[str] | None = None
+    problemas = False
     for clave, regla in _REGLAS.items():
+        if clave == "copia_completa" and not settings.backup_externo_certificado.strip():
+            continue
         mensaje = regla(conn, ahora)
+        problemas = problemas or (mensaje is not None and clave in _SIN_LATIDO)
         if mensaje is None or _avisado_hace_poco(conn, clave, ahora):
             continue
         log.warning("Vigilancia (%s): %s", clave, mensaje)
@@ -146,4 +199,7 @@ def vigilar(conn: sqlite3.Connection, settings: Settings, ahora: datetime | None
             auditoria.registrar(conn, deca_id=None, accion=ACCION, usuario=None, antes=None,
                                 despues={"clave": clave, "mensaje": mensaje})
             enviados.append(mensaje)
+    # Nivel: mientras haya un problema (aunque ya se avisara por Telegram) no hay latido y el monitor sigue en alerta
+    if not problemas:
+        latir(settings)
     return enviados

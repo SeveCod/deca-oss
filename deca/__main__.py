@@ -1,5 +1,5 @@
-"""CLI de DeCA: ``python -m deca {serve,migrate,crear-usuario,tarea-diaria,backup,backup-externo,telegram-webhook,
-telegram-probar,telegram-cola,vigilar,releer-tercero,configurar,estado}`` (detalle en ``--help``).
+"""CLI de DeCA: ``python -m deca {serve,migrate,crear-usuario,tarea-diaria,backup,backup-externo,republicar,
+telegram-webhook,telegram-probar,telegram-cola,vigilar,releer-tercero,configurar,estado}`` (detalle en ``--help``).
 
 Códigos de salida: 0 bien, 1 error de dominio o de datos, 2 uso incorrecto (argparse).
 """
@@ -46,10 +46,22 @@ def _avisar_deca_config() -> None:
                     "ejecuta `python -m deca configurar`)", extra)
 
 
+def _avisar_sin_alertas(settings: Settings) -> None:
+    """Sin Telegram ni ``HEARTBEAT_URL``, lo que detecta ``vigilar`` (tareas o copias paradas, lectura caída) solo
+    queda en el log de la máquina: nadie se entera. Se dice al arrancar y en ``estado``."""
+    if not settings.canales_de_alerta:
+        log.warning("Las alertas no salen de la máquina: configura HEARTBEAT_URL (monitor externo) o el bot de "
+                    "Telegram (docs/INSTALL.md, «Monitor y alertas»)")
+    if not settings.backup_externo_certificado.strip():
+        log.warning("Sin BACKUP_EXTERNO_CERTIFICADO solo se copia la BD: los PDF archivados (conservación de un año) "
+                    "no tienen copia (docs/INSTALL.md, «Copias»)")
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
     _avisar_deca_config()
+    _avisar_sin_alertas(Settings())
     uvicorn.run(
         "deca.web.app:app", host=args.host, port=args.port, reload=args.reload,
         proxy_headers=True, forwarded_allow_ips=Settings().forwarded_allow_ips,
@@ -123,7 +135,7 @@ def _cmd_telegram_cola(args: argparse.Namespace) -> int:
 
 
 def _cmd_vigilar(args: argparse.Namespace) -> int:
-    """Cron de cada 5 min: avisa a oficina si la lectura de albaranes falla en bloque o se repite."""
+    """Cron de cada 5 min: avisa a oficina de fallos (lectura, tareas, copias, login) y, si no hay, manda el latido."""
     from deca.services import vigilancia
 
     settings = Settings()
@@ -179,15 +191,41 @@ def _cmd_backup_externo(args: argparse.Namespace) -> int:
     from deca.services import tareas
 
     settings = Settings()
+    certificado = (args.certificado or settings.backup_externo_certificado).strip()
+    if not certificado:  # el cron y el servicio de tareas la lanzan siempre: sin certificado no hay nada que hacer
+        log.info("Copia completa desactivada: falta BACKUP_EXTERNO_CERTIFICADO (docs/INSTALL.md, «Copias»)")
+        return EXIT_OK
+    if not Path(certificado).is_file():
+        log.error("No existe el certificado %s (BACKUP_EXTERNO_CERTIFICADO)", certificado)
+        return EXIT_ERROR
     if not settings.db_path.exists():
         log.error("No existe la BD %s", settings.db_path)
         return EXIT_ERROR
     try:
-        fichero = tareas.backup_externo(settings, Path(args.destino), Path(args.certificado))
+        fichero = tareas.backup_externo(settings, Path(args.destino), Path(certificado))
     except subprocess.CalledProcessError as e:
         log.error("openssl no pudo cifrar la copia: %s", e.stderr.decode(errors="replace").strip())
         return EXIT_ERROR
+    with closing(db.connect(settings)) as conn:
+        tareas.registrar_copia(conn, fichero, tareas.ACCION_COPIA_COMPLETA)
     log.info("Copia externa creada: %s", fichero)
+    return EXIT_OK
+
+
+def _cmd_republicar(args: argparse.Namespace) -> int:
+    """Tras restaurar una copia completa: rehace los PDF públicos de los DeCA con URL activa desde el archivo."""
+    from deca.services import decas
+
+    settings = Settings()
+    if not _bd_lista(settings):
+        return EXIT_ERROR
+    settings.preparar_directorios()
+    with closing(db.connect(settings)) as conn:
+        publicados, fallos = decas.republicar_activos(conn, settings)
+    log.info("PDF públicos rehechos: %d", publicados)
+    if fallos:
+        log.error("DeCA con URL activa sin PDF archivado válido (ids %s): vuelve a emitirlos (modificar)", fallos)
+        return EXIT_ERROR
     return EXIT_OK
 
 
@@ -195,11 +233,14 @@ def _cmd_estado(args: argparse.Namespace) -> int:
     """Versión y estado de la configuración, sin secretos (lo que ``/healthz`` ya no publica)."""
     settings = Settings()
     _avisar_deca_config()
+    _avisar_sin_alertas(settings)
     si_no = {True: "sí", False: "no"}
     sys.stdout.write(
         f"version: {_version()}\n"
         f"empresa_completa: {si_no[settings.empresa_completa]}\n"
         f"telegram: {si_no[settings.telegram_activo]}\n"
+        f"alertas: {', '.join(settings.canales_de_alerta) or 'ninguna (solo el log)'}\n"
+        f"copia_completa: {si_no[bool(settings.backup_externo_certificado.strip())]}\n"
         f"lectura_fotos: {si_no[bool(settings.openrouter_api_key.strip())]}\n"
         f"base_url: {settings.base_url}\n"
         f"data_dir: {settings.data_dir}\n"
@@ -209,7 +250,8 @@ def _cmd_estado(args: argparse.Namespace) -> int:
 
         with closing(db.connect(settings)) as conn:
             for nombre, accion in (("ultima_tarea_diaria", tareas.ACCION_TAREA_DIARIA),
-                                   ("ultima_copia", tareas.ACCION_COPIA)):
+                                   ("ultima_copia", tareas.ACCION_COPIA),
+                                   ("ultima_copia_completa", tareas.ACCION_COPIA_COMPLETA)):
                 cuando = vigilancia.ultima_ejecucion(conn, accion)
                 sys.stdout.write(f"{nombre}: {iso_utc(cuando) if cuando else 'nunca'}\n")
     return EXIT_OK
@@ -307,8 +349,14 @@ def construir_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("backup-externo",
                        help="Copia completa cifrada (BD + PDF + fotos + terceros) para llevarla fuera de la máquina")
     s.add_argument("--destino", required=True, help="Carpeta de destino de las copias cifradas")
-    s.add_argument("--certificado", required=True, help="Certificado X.509 (PEM) cuya clave privada descifra")
+    s.add_argument("--certificado",
+                   help="Certificado X.509 (PEM) cuya clave privada descifra (por defecto, BACKUP_EXTERNO_CERTIFICADO; "
+                        "sin ninguno de los dos no hace nada)")
     s.set_defaults(func=_cmd_backup_externo)
+
+    s = sub.add_parser("republicar",
+                       help="Tras restaurar una copia completa: rehace los PDF públicos de los DeCA con URL activa")
+    s.set_defaults(func=_cmd_republicar)
 
     s = sub.add_parser("telegram-webhook", help="Registra el webhook del bot en Telegram (tras cada deploy)")
     s.set_defaults(func=_cmd_telegram_webhook)
@@ -316,7 +364,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("telegram-cola", help="Envía los avisos pendientes de Telegram (cron cada minuto)")
     s.set_defaults(func=_cmd_telegram_cola)
 
-    s = sub.add_parser("vigilar", help="Avisa por Telegram si la lectura de albaranes falla (cron cada 5 min)")
+    s = sub.add_parser("vigilar", help="Avisa por Telegram de fallos (lectura, tareas, copias) y, sin ninguno, "
+                                             "manda el latido a HEARTBEAT_URL (cron cada 5 min)")
     s.set_defaults(func=_cmd_vigilar)
 
     s = sub.add_parser("releer-tercero", help="Vuelve a leer DeCA de terceros desde su copia (no toca el PDF)")

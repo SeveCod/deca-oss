@@ -13,10 +13,10 @@ DECA_CONFIG=/opt/deca/data/deca.env
 15 3 * * * deca cd /opt/deca && .venv/bin/python -m deca tarea-diaria >> /opt/deca/logs/tareas.log 2>&1
 # Copia diaria de la base de datos (rota sola las de más de 30 días)
 30 3 * * * deca cd /opt/deca && .venv/bin/python -m deca backup --destino /opt/backups/deca >> /opt/deca/logs/backup.log 2>&1
-# Opcional: copia completa cifrada (BD + PDF + fotos + terceros) para llevarla fuera de la máquina.
-# Necesita el certificado público en /etc/deca/backup-externo.pem (docs/INSTALL.md, «Copias»).
-#45 3 * * * deca cd /opt/deca && .venv/bin/python -m deca backup-externo --destino /opt/backups/deca-externo --certificado /etc/deca/backup-externo.pem >> /opt/deca/logs/backup.log 2>&1
+# Copia completa cifrada (BD + PDF + fotos + terceros) para llevarla fuera de la máquina. Sin
+# BACKUP_EXTERNO_CERTIFICADO en la configuración no hace nada (docs/INSTALL.md, «Copias»).
+45 3 * * * deca cd /opt/deca && .venv/bin/python -m deca backup-externo --destino /opt/backups/deca-externo >> /opt/deca/logs/backup.log 2>&1
 # Cola de avisos de Telegram (no hace nada con el bot desactivado)
 * * * * * deca cd /opt/deca && .venv/bin/python -m deca telegram-cola >> /opt/deca/logs/telegram-cola.log 2>&1
-# Alerta por Telegram a oficina si la lectura de albaranes falla en bloque o se repite
+# Alertas a oficina por Telegram (lectura, tareas y copias paradas) y latido a HEARTBEAT_URL si todo va bien
 */5 * * * * deca cd /opt/deca && .venv/bin/python -m deca vigilar >> /opt/deca/logs/vigilar.log 2>&1

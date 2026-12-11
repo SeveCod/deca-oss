@@ -6,10 +6,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## Sin publicar
 
 ### Añadido
+- Latido para un monitor externo (`HEARTBEAT_URL`): `vigilar` lo manda cada 5 minutos si no hay fallos de la
+  máquina. Si el cron o el servicio `tareas` se paran (antes `/healthz` seguía en 200 y nadie se enteraba), o la
+  lectura, la tarea diaria o las copias fallan, el monitor avisa, también sin Telegram. `estado` (línea
+  `alertas:`) y el arranque avisan si las alertas no salen de la máquina. docs/INSTALL.md, «Monitor y alertas».
+- Copia completa cifrada diaria con `BACKUP_EXTERNO_CERTIFICADO`: el cron de ejemplo y el servicio `tareas` lanzan
+  `backup-externo` cada día (sin certificado no hace nada; `estado` y el arranque avisan de que los PDF archivados
+  no tienen copia) y `vigilar` avisa si pasa más de 26 h sin hacerse. `estado` muestra `ultima_copia_completa`.
+- `python -m deca republicar`: tras restaurar una copia completa, rehace los PDF públicos de los DeCA con la URL
+  activa desde su archivo, comprobados contra su hash. Restauración completa documentada y probada (INSTALL.md).
 - Enlace «Código fuente» en el pie de todas las páginas (AGPL-3.0 §13), configurable con `CODIGO_FUENTE_URL`
   (por defecto, el repositorio original; si has modificado la app, pon el de tu copia).
 
 ### Cambiado
+- Docker: el servicio `app` monta también el volumen de copias (`/backups`); antes una copia lanzada con
+  `docker compose exec app` acababa en un volumen anónimo y `estado` la daba por buena.
+- Los errores de configuración ya no repiten el valor rechazado (podía ser un secreto).
 - La CI ejecuta también los tests e2e en Chromium (Playwright fijado); un test saltado cuenta como fallo.
 - Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
   el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).
