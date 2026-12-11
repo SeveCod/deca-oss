@@ -11,11 +11,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   lectura, la tarea diaria o las copias fallan, el monitor avisa, también sin Telegram. `vigilar` avisa además si
   la cola de avisos de Telegram lleva más de 30 min sin avanzar (`telegram-cola` no corre) o si la propia app no
   responde en su `/healthz` (`APP_HEALTHZ_URL`; en Docker, `http://app:8010/healthz`): un solo monitor de
-  latidos cubre la app y las tareas. `estado` (línea
-  `alertas:`) y el arranque avisan si las alertas no salen de la máquina. docs/INSTALL.md, «Monitor y alertas».
+  latidos cubre la app y las tareas. `estado` (línea `alertas:`) y el arranque avisan si falta `HEARTBEAT_URL`
+  (con Telegram también: si se para `vigilar`, nadie lo manda). docs/INSTALL.md, «Monitor y alertas».
 - Copia completa cifrada diaria con `BACKUP_EXTERNO_CERTIFICADO`: el cron de ejemplo y el servicio `tareas` lanzan
   `backup-externo` cada día (sin certificado no hace nada; `estado` y el arranque avisan de que los PDF archivados
-  no tienen copia) y `vigilar` avisa si pasa más de 26 h sin hacerse. `estado` muestra `ultima_copia_completa`.
+  no tienen copia) y `vigilar` avisa si pasa más de 26 h sin hacerse. `estado` muestra `ultima_copia_completa` y
+  dice `copia_completa: no (falta el certificado)` si el fichero no existe (p. ej. tras perder el volumen de Docker).
 - `python -m deca republicar`: tras restaurar una copia completa, rehace los PDF públicos de los DeCA con la URL
   activa desde su archivo, comprobados contra su hash. Restauración completa documentada y probada (INSTALL.md).
 - Enlace «Código fuente» en el pie de todas las páginas (AGPL-3.0 §13), configurable con `CODIGO_FUENTE_URL`
@@ -86,6 +87,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - `releer-tercero --id A B …` sigue con el resto si uno falla (purgado, inexistente, sin PDF) y sale con 1.
 
 ### Corregido
+- Privacidad: los valores de la query (la matrícula del filtro del listado, fechas) ya no llegan al log de accesos
+  de uvicorn ni al de nginx (la plantilla define `log_format deca_sin_consulta`, sin query ni referer).
 - Los logs de error de la web tapan el secreto de `/telegram/webhook/…` y de `/c/…` en la ruta, como ya hacía el
   access log.
 - `/hoy` del bot enseña al conductor lo mismo que su pantalla de la web: también un DeCA generado para mañana o
