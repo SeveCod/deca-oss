@@ -145,6 +145,22 @@ def pdf_archivado(settings: Settings, deca: Deca) -> Path:
     return ruta
 
 
+def republicar_activos(conn: sqlite3.Connection, settings: Settings) -> tuple[int, list[int]]:
+    """Tras restaurar una copia completa (``data/public`` no va en ella): vuelve a publicar el PDF de cada DeCA con
+    la URL activa desde su archivo, comprobado contra su ``hash_pdf``. Devuelve (publicados, ids sin PDF válido)."""
+    publicados, fallos = 0, []
+    for fila in conn.execute("SELECT * FROM decas WHERE url_activa = 1 ORDER BY id").fetchall():
+        deca = Deca.from_row(fila)
+        try:
+            ruta = pdf_archivado(settings, deca)
+        except DecaError:  # sin archivo o con otro contenido: no se publica nada que no sea lo emitido
+            fallos.append(deca.id)
+            continue
+        publicacion.publicar(settings, deca.uuid_url, ruta.read_bytes())
+        publicados += 1
+    return publicados, fallos
+
+
 def verificacion(conn: sqlite3.Connection, uuid_url: str) -> tuple[Deca, Deca] | None:
     """El DeCA emitido de esa URL y la última versión emitida de su número, que puede ser él mismo (None si no
     existe o es un borrador). La última hace falta para no presentar como vigente un número que se anuló después.

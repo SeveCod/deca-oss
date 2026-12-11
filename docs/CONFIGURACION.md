@@ -105,6 +105,13 @@ Telegram, el webhook da 404 y no se encolan avisos. Puesta en marcha: [INSTALL.m
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Punto de acceso de la Bot API (solo para pruebas). |
 | `TELEGRAM_TIMEOUT_S` | `20` | Tiempo máximo de cada llamada a Telegram. |
 
+## Alertas y copias
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `HEARTBEAT_URL` | vacío | URL de un monitor externo de latidos (healthchecks.io, el «push» de Uptime Kuma…). `vigilar` le hace un GET cada 5 minutos **si no hay ningún fallo de la máquina** (lectura de fotos caída, tarea diaria, copia o copia completa sin hacerse en 26 h); los reintentos de un conductor o un login frenado no lo cortan. Si el cron o el servicio `tareas` se paran, la cola de Telegram no avanza o algo de eso falla, el latido falta y el monitor avisa, también sin Telegram. Lleva el token del monitor: no se escribe en los logs. Una URL mal escrita impide arrancar. Vacío = sin latido; sin latido ni Telegram, `estado` y el arranque avisan de que las alertas no salen de la máquina. |
+| `BACKUP_EXTERNO_CERTIFICADO` | vacío | Ruta del certificado X.509 público (PEM) de la copia completa cifrada diaria (`backup-externo`: BD + `pdf/` + `fotos/` + `terceros/`). El cron de ejemplo y el servicio `tareas` la lanzan cada día; sin certificado no hacen nada y solo se copia la BD (`estado` y el arranque lo avisan). Con él, `vigilar` avisa si pasa más de 26 h sin hacerse. Con Docker, deja el certificado en el volumen (`/data/backup-externo.pem`). Cómo crearlo y restaurar: [INSTALL.md](INSTALL.md), «Copias». |
+
 ## Exportación de viajes (opcional)
 
 | Variable | Por defecto | Para qué |

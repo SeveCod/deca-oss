@@ -128,10 +128,11 @@ def _purgar_viejos(carpeta: Path, patron: str, dias: int, ahora: datetime) -> in
 # Latidos en la auditoría (append-only): `vigilar` avisa si faltan (``vigilancia.HORAS_SIN_TAREA``)
 ACCION_TAREA_DIARIA = "tarea_diaria"
 ACCION_COPIA = "copia_bd"
+ACCION_COPIA_COMPLETA = "copia_completa"
 
 
-def registrar_copia(conn: sqlite3.Connection, fichero: Path) -> None:
-    auditoria.registrar(conn, deca_id=None, accion=ACCION_COPIA, usuario=None, antes=None,
+def registrar_copia(conn: sqlite3.Connection, fichero: Path, accion: str = ACCION_COPIA) -> None:
+    auditoria.registrar(conn, deca_id=None, accion=accion, usuario=None, antes=None,
                         despues={"fichero": fichero.name})
 
 

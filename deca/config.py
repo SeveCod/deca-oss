@@ -76,7 +76,9 @@ def escribir_privado(ruta: Path, texto: str) -> None:
 class Settings(BaseSettings):
     """Ajustes de la aplicación; cada campo se puede fijar con la variable de entorno homónima."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # hide_input_in_errors: un valor mal puesto puede ser un secreto (token, clave, URL del latido)
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
+                                      hide_input_in_errors=True)
 
     @classmethod
     def settings_customise_sources(
@@ -167,6 +169,14 @@ class Settings(BaseSettings):
     # Teléfono de oficina para el botón «Llamar» cuando un DeCA de tercero tiene un problema
     oficina_telefono: str = ""
 
+    # Latido para un monitor externo (dead-man switch: healthchecks.io, Uptime Kuma «push»…): ``vigilar`` le hace
+    # un GET cada 5 min si no hay ningún problema. Si las tareas se paran o algo falla, el latido falta y el monitor
+    # avisa, también sin Telegram. Vacío = sin latido. Lleva un token: no se escribe en los logs.
+    heartbeat_url: str = ""
+    # Certificado X.509 público (PEM) de la copia completa cifrada diaria (``backup-externo``: BD + PDF + fotos +
+    # terceros). Vacío = solo la copia de la BD. Con él, ``vigilar`` avisa si la copia completa no se hace.
+    backup_externo_certificado: str = ""
+
     # Exportación de viajes para un sistema de gestión externo (TMS): GET /api/viajes, contrato deca-portes/1.
     # Vacío = endpoint 404.
     deca_export_token: str = ""
@@ -210,6 +220,15 @@ class Settings(BaseSettings):
         if not url_http_valida(v):
             raise ValueError(f"tiene que ser una URL que empiece por https:// (o http:// en local): «{v}»")
         return v
+
+    @field_validator("heartbeat_url")
+    @classmethod
+    def _latido_valido(cls, v: str) -> str:
+        """Vacío = sin latido. Una URL mala fallaría en silencio cada 5 min: falla al arrancar. El error no la
+        repite (lleva el token del monitor)."""
+        if v.strip() and not url_http_valida(v.strip()):
+            raise ValueError("tiene que ser una URL que empiece por https:// (o http:// en local)")
+        return v.strip()
 
     @field_validator("base_url")
     @classmethod
@@ -291,6 +310,12 @@ class Settings(BaseSettings):
     def telegram_activo(self) -> bool:
         """El bot solo funciona con token y secreto del webhook."""
         return bool(self.telegram_bot_token.strip() and self.telegram_webhook_secret.strip())
+
+    @property
+    def canales_de_alerta(self) -> list[str]:
+        """Por dónde salen de la máquina las alertas de ``vigilar``. Vacía: solo quedan en el log."""
+        return [nombre for nombre, activo in (("telegram", self.telegram_activo), ("latido", bool(self.heartbeat_url)))
+                if activo]
 
     @property
     def empresa_completa(self) -> bool:

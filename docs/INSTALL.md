@@ -22,7 +22,8 @@ Recursos: la app es un único proceso Python con SQLite; un servidor pequeño (1
 
 La URL pública de cada DeCA (`https://deca.example.com/d/<uuid>.pdf`) tiene que abrir **siempre** que haya un
 camión en ruta: vigílala con un monitor externo (por ejemplo, una comprobación HTTP de `/healthz` cada
-5 minutos) y vigila también la caducidad del certificado.
+5 minutos), vigila también la caducidad del certificado y configura el latido de las tareas
+([Monitor y alertas](#monitor-y-alertas)).
 
 ## Docker Compose
 
@@ -60,9 +61,10 @@ Qué arranca:
 - `app`: migra el esquema y arranca uvicorn. Publica `127.0.0.1:8010` en el host. Usuario sin privilegios
   dentro del contenedor y healthcheck a `/healthz`.
 - `tareas`: un bucle que cada minuto envía la cola de Telegram, cada 5 minutos ejecuta `vigilar` y, una
-  vez al día a partir de las 03:00 UTC, la `tarea-diaria` (entrega automática, retirada de URL, purga) y
-  una copia de la BD en el volumen `deca-backups` (rota las de más de 30 días).
-- Volúmenes: `deca-data` (`/data`: BD, PDF, fotos) y `deca-backups` (`/backups`).
+  vez al día a partir de las 03:00 UTC, la `tarea-diaria` (entrega automática, retirada de URL, purga),
+  una copia de la BD en el volumen `deca-backups` (rota las de más de 30 días) y, con
+  `BACKUP_EXTERNO_CERTIFICADO`, la copia completa cifrada en `deca-backups/externo` ([Copias](#copias)).
+- Volúmenes: `deca-data` (`/data`: BD, PDF, fotos) y `deca-backups` (`/backups`; lo montan `app` y `tareas`).
 
 Delante, el proxy con HTTPS. Con nginx en el host, usa [`deploy/nginx-deca.conf`](../deploy/nginx-deca.conf)
 tal cual salvo `/d/`: ese bloque sirve los PDF desde disco con `alias` y el volumen de Docker no está en
@@ -216,9 +218,7 @@ curl -sI https://deca.example.com/d/<uuid>.pdf   # 200, content-type: applicatio
 
 Y escanea el QR con un móvil sin sesión: tiene que descargar el PDF directamente.
 
-Pon un monitor externo (Uptime Kuma, el de tu proveedor…) contra `https://deca.example.com/healthz`, con
-GET o HEAD: si la app cae, los conductores no pueden emitir y la inspección no descarga los PDF. Lo que
-`/healthz` no ve (lectura de fotos caída, tarea diaria o copia paradas) lo avisa `vigilar` por Telegram.
+Configura el monitor y el latido: [Monitor y alertas](#monitor-y-alertas).
 
 ### Actualizar
 
@@ -273,26 +273,69 @@ momento y a los chats de oficina, en tanda ordenada por fecha tras `TELEGRAM_OFI
 la orden `telegram-cola` (cron cada minuto, o el servicio `tareas` en Docker) reintenta hasta 5 veces. Telegram
 caído nunca bloquea un DeCA.
 
+## Monitor y alertas
+
+Dos comprobaciones externas, porque cada una ve cosas distintas:
+
+1. **La app responde:** un monitor HTTP (Uptime Kuma, el de tu proveedor…) contra
+   `https://deca.example.com/healthz` cada 5 minutos, con GET o HEAD. Si la app cae, los conductores no pueden
+   emitir y la inspección no descarga los PDF. `/healthz` solo dice que la app y su BD responden.
+2. **Las tareas funcionan (latido):** `/healthz` no ve si el cron o el servicio `tareas` se han parado (sin
+   ellos no se retiran las URL vencidas ni se purga ni se copia). Crea un control de latidos en un monitor
+   externo (healthchecks.io, o un monitor «Push» de Uptime Kuma) con periodo de 5 minutos y un margen de
+   15–30, y pon su URL en `HEARTBEAT_URL`. `vigilar` la llama cada 5 minutos mientras no haya ningún fallo de
+   la máquina (lectura de fotos caída, tarea diaria, copia o copia completa con más de 26 h): si las tareas se
+   paran o algo de eso falla, el latido falta y el monitor te avisa por su canal (correo, SMS…), con o sin
+   Telegram.
+
+Con el bot de Telegram activo, `vigilar` avisa además a oficina del motivo concreto y lo recuerda mientras dure.
+Sin Telegram ni `HEARTBEAT_URL`, las alertas solo quedan en el log de la máquina: `python -m deca estado`
+(línea `alertas:`) y el arranque de la app lo avisan.
+
+Prueba que el aviso llega: para el servicio de tareas (`docker compose stop tareas`, o comenta el cron) y espera
+a que el monitor dé el latido por perdido; luego vuelve a arrancarlo.
+
 ## Copias
 
 - **BD diaria:** `python -m deca backup --destino <carpeta>` hace una copia consistente de SQLite y borra
-  las de más de 30 días. Está en el cron de ejemplo y en el servicio `tareas` de Docker.
-- **Copia completa cifrada:** `python -m deca backup-externo --destino <carpeta> --certificado <pem>` empaqueta
-  BD + `pdf/` + `fotos/` + `terceros/` en un `.tar.gz.p7m` cifrado con `openssl cms` para un certificado
-  X.509. En el servidor solo está el certificado público; la clave privada se guarda fuera (en dos sitios:
-  sin ella las copias no se abren). También borra de `<carpeta>` las de más de 30 días: sácalas de la máquina
-  con un método que no replique ese borrado (`rclone copy`, no `rclone sync`, si quieres conservar más).
+  las de más de 30 días. Está en el cron de ejemplo y en el servicio `tareas` de Docker. **No lleva los PDF
+  archivados ni las fotos.**
+- **Copia completa cifrada (actívala):** `python -m deca backup-externo --destino <carpeta>` empaqueta
+  BD + `pdf/` + `fotos/` + `terceros/` en un `.tar.gz.p7m` cifrado con `openssl cms` para el certificado X.509
+  de `BACKUP_EXTERNO_CERTIFICADO` (o el de `--certificado`). Los PDF archivados no se pueden regenerar idénticos
+  (la BD solo guarda su hash): sin esta copia, perder el disco es perder el archivo que hay que conservar un
+  año. El cron de ejemplo y el servicio `tareas` la lanzan cada día; sin certificado no hacen nada. Con él,
+  `vigilar` avisa si pasa más de 26 h sin hacerse. En el servidor solo está el certificado público; la clave
+  privada se guarda fuera (en dos sitios: sin ella las copias no se abren). Borra de `<carpeta>` las de más de
+  30 días: sácalas de la máquina con un método que no replique ese borrado (`rclone copy`, no `rclone sync`).
 
   ```bash
   # una vez, fuera del servidor
   openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj "/CN=deca-backup" \
       -keyout clave-privada.pem -out certificado-publico.pem
-  # en el servidor
-  install -d -m 755 /etc/deca && install -m 644 certificado-publico.pem /etc/deca/backup-externo.pem
-  install -d -o deca -g deca -m 750 /opt/backups/deca-externo
   ```
 
-  Descifrar: `openssl cms -decrypt -binary -inform DER -inkey clave-privada.pem -in <copia>.tar.gz.p7m -out deca.tar.gz`.
+  Con systemd:
+
+  ```bash
+  install -d -m 755 /etc/deca && install -m 644 certificado-publico.pem /etc/deca/backup-externo.pem
+  install -d -o deca -g deca -m 750 /opt/backups/deca-externo
+  echo 'BACKUP_EXTERNO_CERTIFICADO=/etc/deca/backup-externo.pem' >> /opt/deca/data/deca.env
+  systemctl restart deca
+  ```
+
+  Con Docker (el certificado va en el volumen; la línea, en el fichero de entorno junto a `docker-compose.yml`):
+
+  ```bash
+  docker compose exec -T app sh -c 'cat > /data/backup-externo.pem' < certificado-publico.pem
+  echo 'BACKUP_EXTERNO_CERTIFICADO=/data/backup-externo.pem' >> .env
+  docker compose up -d
+  docker compose exec tareas python -m deca backup-externo --destino /backups/externo   # primera, ya
+  ```
+
+  `python -m deca estado` dice `copia_completa: sí` y la fecha de `ultima_copia_completa`.
+
+  Descifrar (fuera del servidor): `openssl cms -decrypt -binary -inform DER -inkey clave-privada.pem -in <copia>.tar.gz.p7m -out deca.tar.gz`.
 
 La conservación mínima de un año no debe depender de un solo disco: lleva las copias fuera y prueba a
 restaurarlas de vez en cuando.
@@ -338,3 +381,38 @@ python -c "import sqlite3;from deca.config import Settings;s=Settings();a={r[0] 
 
 La app no los borra sola: pueden ser DeCA válidos que un camión lleva a bordo. Decide tú cuáles retirar (y vuelve
 a emitir los que hagan falta).
+
+### Restaurar la copia completa
+
+Tras perder el disco o el volumen: BD, PDF archivados, fotos y DeCA de terceros. Descifra la copia fuera del
+servidor (arriba) y sube `deca.tar.gz`. La copia no lleva `data/public` (son duplicados del archivo):
+`republicar` vuelve a publicar, desde el archivo y comprobados contra su hash, los PDF de los DeCA con la URL
+activa. La configuración (`deca.env`) y `secret_key` no van en la copia: se quedan los de la instalación.
+
+Con systemd:
+
+```bash
+systemctl stop deca
+cd /opt/deca/data && T=$(date +%Y%m%d-%H%M%S)
+for f in deca.sqlite deca.sqlite-wal deca.sqlite-shm pdf fotos terceros; do [ -e $f ] && mv $f $f.antes-restaurar-$T; done
+tar -xzf /ruta/a/deca.tar.gz -C /opt/deca/data --no-same-owner
+chown -R deca:deca deca.sqlite pdf fotos terceros && chmod 640 deca.sqlite
+cd /opt/deca && sudo -u deca env DECA_CONFIG=/opt/deca/data/deca.env .venv/bin/python -m deca republicar
+systemctl start deca && curl -fsS http://127.0.0.1:8010/healthz
+```
+
+Con Docker:
+
+```bash
+docker compose stop app tareas
+docker compose run --rm --no-deps -T tareas sh -c 'cat > /backups/restaurar.tar.gz' < deca.tar.gz
+docker compose run --rm --no-deps tareas sh -c '
+  cd /data && T=$(date +%Y%m%d-%H%M%S)
+  for f in deca.sqlite deca.sqlite-wal deca.sqlite-shm pdf fotos terceros; do if [ -e $f ]; then mv $f $f.antes-restaurar-$T; fi; done
+  tar -xzf /backups/restaurar.tar.gz -C /data && cd /app && python -m deca republicar && rm /backups/restaurar.tar.gz'
+docker compose start app tareas && curl -fsS http://127.0.0.1:8010/healthz
+```
+
+`republicar` sale con error y lista los ids si algún DeCA con la URL activa no tiene su PDF archivado o no
+coincide con el emitido: vuelve a emitirlos (modificar). Después, revisa los PDF públicos como en «Restaurar la
+BD».
