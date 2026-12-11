@@ -84,8 +84,13 @@ Actualizar (con copia previa: el arranque migra el esquema solo):
 
 ```bash
 docker compose exec tareas python -m deca backup --destino /backups
+git rev-parse HEAD                                  # apunta el commit actual: es la vuelta atrás
 git pull --ff-only && docker compose up -d --build
 ```
+
+Si la versión nueva falla, vuelve al commit anterior (`git checkout <commit-anterior> && docker compose up -d
+--build`). Si además migró el esquema (lo dice el CHANGELOG), restaura también la copia que acabas de hacer («Restaurar
+la BD con Docker»): una versión anterior arranca sobre el esquema nuevo sin quejarse, pero no está probada con él.
 
 Órdenes de mantenimiento: `docker compose exec app python -m deca --help`.
 
@@ -132,7 +137,7 @@ directamente desde disco, y nada más:
 
 ```bash
 mkdir -p /opt/deca/data/public /opt/deca/logs /opt/backups/deca
-chown deca:deca /opt/deca/data /opt/deca/data/public /opt/deca/logs
+chown deca:deca /opt/deca/data /opt/deca/data/public /opt/deca/logs && chmod 750 /opt/deca/logs
 chown deca:deca /opt/backups/deca && chmod 700 /opt/backups/deca
 chmod 755 /opt/deca
 chmod 711 /opt/deca/data          # se atraviesa, pero nadie más lista ni lee el resto

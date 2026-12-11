@@ -14,7 +14,7 @@
 services:
   app:
     build: .
-    image: deca:latest
+    image: deca:${DECA_TAG:-latest}   # DECA_TAG distinto por instalación si hay varias en el mismo host
     restart: unless-stopped
     env_file:                # opcional (compose ≥ 2.24): sin él vale /data/deca.env del asistente
       - path: ${DECA_ENV_FILE:-.env}
@@ -43,7 +43,7 @@ services:
   #     con BACKUP_EXTERNO_CERTIFICADO, la copia completa cifrada en deca-backups/externo. Si una falla se reintenta
   #     al minuto siguiente; `vigilar` avisa si alguna lleva más de 26 h sin hacerse
   tareas:
-    image: deca:latest
+    image: deca:${DECA_TAG:-latest}
     restart: unless-stopped
     depends_on:
       app:
@@ -66,6 +66,8 @@ services:
       - -c
       - |
         umask 027              # como la app: nada de lo que escriba queda legible para otros
+        # «ya hecho hoy» en variables del shell evita lanzar python cada minuto; --una-vez-al-dia, que no se repita tras
+        # reiniciar el contenedor (lo mira en la auditoría)
         tarea_hecha=""
         copia_hecha=""
         completa_hecha=""
@@ -76,9 +78,9 @@ services:
           if [ $$((n % 5)) -eq 0 ]; then python -m deca vigilar || true; fi
           hoy=$$(date -u +%F)
           if [ "$$(date -u +%H)" -ge 3 ]; then
-            if [ "$$tarea_hecha" != "$$hoy" ]; then python -m deca tarea-diaria && tarea_hecha=$$hoy; fi
-            if [ "$$copia_hecha" != "$$hoy" ]; then python -m deca backup --destino /backups && copia_hecha=$$hoy; fi
-            if [ "$$completa_hecha" != "$$hoy" ]; then python -m deca backup-externo --destino /backups/externo && completa_hecha=$$hoy; fi
+            if [ "$$tarea_hecha" != "$$hoy" ]; then python -m deca tarea-diaria --una-vez-al-dia && tarea_hecha=$$hoy; fi
+            if [ "$$copia_hecha" != "$$hoy" ]; then python -m deca backup --destino /backups --una-vez-al-dia && copia_hecha=$$hoy; fi
+            if [ "$$completa_hecha" != "$$hoy" ]; then python -m deca backup-externo --destino /backups/externo --una-vez-al-dia && completa_hecha=$$hoy; fi
           fi
           sleep 60
         done

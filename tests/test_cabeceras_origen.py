@@ -18,6 +18,14 @@ def test_csp_en_html(client: TestClient) -> None:  # noqa: F811
     assert "<script>" not in r.text  # nada en línea que la CSP bloquearía
 
 
+@pytest.mark.parametrize("ruta", ["/login", "/static/app.js", "/healthz"])
+def test_nosniff_y_referrer_policy_sin_depender_del_proxy(client: TestClient, ruta: str) -> None:  # noqa: F811
+    """La plantilla de nginx las pone, pero con Docker detrás de Caddy o Traefik dependían del operador."""
+    r = client.get(ruta)
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["referrer-policy"] == "same-origin"
+
+
 @pytest.mark.parametrize("cabeceras", [
     {"Sec-Fetch-Site": "same-site"},     # otro subdominio de ejemplo.com
     {"Sec-Fetch-Site": "cross-site"},

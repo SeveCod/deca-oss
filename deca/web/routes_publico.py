@@ -68,6 +68,8 @@ def pdf_publico(
         headers={
             "Cache-Control": "no-store",
             "Content-Disposition": f'inline; filename="deca-{uid}.pdf"',
+            # Lleva NIF, direcciones y matrícula: si la URL se filtra, que no acabe en un buscador
+            "X-Robots-Tag": "noindex, nofollow",
         },
     )
 

@@ -22,7 +22,7 @@ def preparar_imagen(datos: bytes, lado_max: int = 2000) -> bytes:
     Lanza ValueError si Pillow no reconoce los bytes como imagen (p. ej. HEIC sin soporte).
     """
     try:
-        img = Image.open(io.BytesIO(datos), formats=FORMATOS_ADMITIDOS)
+        img: Image.Image = Image.open(io.BytesIO(datos), formats=FORMATOS_ADMITIDOS)
         reduccion = 64 if img.format == "JPEG" else 1
         if img.width * img.height > MAX_PIXELES_FOTO * reduccion:
             raise ValueError(f"La imagen mide {img.width}×{img.height} px: demasiado grande para una foto")

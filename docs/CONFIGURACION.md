@@ -50,7 +50,7 @@ Una instalación emite como **un solo** transportista efectivo (art. 6.b), que s
 | --- | --- | --- |
 | `EMPRESA_RAZON_SOCIAL` | `PENDIENTE` | Razón social (p. ej. `Transportes Ejemplo S.L.`). |
 | `EMPRESA_NIF` | `PENDIENTE` | NIF (p. ej. `B00000000`). También se usa para comprobar que un DeCA de tercero te nombra como transportista. |
-| `EMPRESA_DOMICILIO` | `PENDIENTE` | Domicilio social. |
+| `EMPRESA_DOMICILIO` | `PENDIENTE` | Domicilio social. El art. 6 b) no lo exige: vacío (`EMPRESA_DOMICILIO=`) vale; `PENDIENTE` impide emitir (sin configurar). |
 
 Mientras alguno siga en `PENDIENTE`, la app lo avisa en pantalla, no deja generar DeCA y `python -m deca estado`
 dice `empresa_completa: no`.

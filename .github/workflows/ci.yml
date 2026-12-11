@@ -27,6 +27,8 @@ jobs:
         run: uv sync --locked
       - name: Lint (versión de ruff fijada; reglas en pyproject.toml)
         run: uvx ruff@0.17.6 check .
+      - name: Tipos (mypy con el plugin de pydantic; configuración en pyproject.toml)
+        run: uv run mypy deca
       - name: Tests
         run: uv run pytest -q
       - name: requirements.txt al día con uv.lock

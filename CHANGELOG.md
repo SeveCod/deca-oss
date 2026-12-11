@@ -26,6 +26,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   el servicio, las rutas y el botón del detalle (antes, la lista copiada en 4 sitios). La revisión de un
   formulario ilegible ya no filtra los errores del art. 6 buscando palabras en el mensaje.
 - Docs: `FORWARDED_ALLOW_IPS` sí lo lee la unidad systemd de ejemplo (CONFIGURACION.md decía lo contrario).
+- Cabeceras `X-Content-Type-Options: nosniff` y `Referrer-Policy: same-origin` desde la propia app (antes solo con
+  la plantilla de nginx) y `X-Robots-Tag: noindex, nofollow` en los PDF públicos (`/d/`), también en la plantilla.
+- El bucle `tareas` de Docker ya no repite la tarea diaria ni las copias al reiniciar el contenedor
+  (`--una-vez-al-dia`, que mira la auditoría). El cron de ejemplo fija `umask 027`: los logs ya no nacen legibles
+  por todos.
+- `image: deca:${DECA_TAG:-latest}`: varias instalaciones en el mismo host ya no se pisan la imagen.
+- Desarrollo: `mypy` (con el plugin de pydantic) en la CI.
+- Docs: vuelta atrás al actualizar con Docker; el domicilio del transportista es opcional por la norma (vacío
+  vale, `PENDIENTE` no).
 - La CI ejecuta también los tests e2e en Chromium (Playwright fijado); un test saltado cuenta como fallo.
 - Interno: la lectura de números a la española («24.500,5») está en un solo módulo, `deca/numeros.py`, que usan
   el formulario y la lectura de fotos (antes la regla del punto de miles estaba copiada en los dos).

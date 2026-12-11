@@ -53,6 +53,7 @@ def test_pdf_publico_sin_cookies(client: TestClient, deca_generado: Callable[...
     assert r.headers["content-type"] == "application/pdf"
     assert r.headers["cache-control"] == "no-store"
     assert r.headers["content-disposition"].startswith("inline")
+    assert r.headers["x-robots-tag"] == "noindex, nofollow"  # NIF, direcciones y matrícula: fuera de buscadores
     assert r.content.startswith(b"%PDF")
     assert not client.cookies
 

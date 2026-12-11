@@ -19,6 +19,7 @@ DECA_E2E=1 uv run --with playwright pytest tests/e2e -q   # e2e: service worker 
 uv run pytest tests/test_generar.py -q
 uv run pytest -k "modificar" -q
 uvx ruff@0.17.6 check .          # lint; misma versión que la CI, reglas en pyproject.toml
+uv run mypy deca                 # tipos; configuración en pyproject.toml
 uv run python -m deca serve --reload
 ```
 
@@ -62,4 +63,4 @@ necesitan.
   (`from conftest_web import client, login`).
 - No dependas de la fecha de hoy: fija las fechas o derívalas de un `ahora` controlado.
 
-Una PR tiene que pasar `uv run pytest` y `uvx ruff@0.17.6 check .` en verde (lo comprueba el CI).
+Una PR tiene que pasar `uv run pytest`, `uvx ruff@0.17.6 check .` y `uv run mypy deca` en verde (lo comprueba el CI).
