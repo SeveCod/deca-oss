@@ -289,13 +289,15 @@ Dos comprobaciones externas, porque cada una ve cosas distintas:
    ellos no se retiran las URL vencidas ni se purga ni se copia). Crea un control de latidos en un monitor
    externo (healthchecks.io, o un monitor «Push» de Uptime Kuma) con periodo de 5 minutos y un margen de
    15–30, y pon su URL en `HEARTBEAT_URL`. `vigilar` la llama cada 5 minutos mientras no haya ningún fallo de
-   la máquina (lectura de fotos caída, tarea diaria, copia o copia completa con más de 26 h, cola de Telegram
-   atascada más de 30 min): si las tareas se paran o algo de eso falla, el latido falta y el monitor te avisa
-   por su canal (correo, SMS…), con o sin Telegram.
+   la máquina (la app no responde en su `/healthz`, lectura de fotos caída, tarea diaria, copia o copia
+   completa con más de 26 h, cola de Telegram atascada más de 30 min): si las tareas se paran o algo de eso
+   falla, el latido falta y el monitor te avisa por su canal (correo, SMS…), con o sin Telegram. Con el latido,
+   el monitor HTTP del punto 1 es un respaldo: el latido ya cubre la app caída.
 
 Con el bot de Telegram activo, `vigilar` avisa además a oficina del motivo concreto y lo recuerda mientras dure.
-Sin Telegram ni `HEARTBEAT_URL`, las alertas solo quedan en el log de la máquina: `python -m deca estado`
-(línea `alertas:`) y el arranque de la app lo avisan.
+Sin `HEARTBEAT_URL`, si se paran las tareas o la propia vigilancia nadie se entera (con Telegram tampoco: lo
+manda `vigilar`); sin ninguno de los dos, las alertas solo quedan en el log. `python -m deca estado` (línea
+`alertas:`) y el arranque de la app lo avisan.
 
 Prueba que el aviso llega: para el servicio de tareas (`docker compose stop tareas`, o comenta el cron) y espera
 a que el monitor dé el latido por perdido; luego vuelve a arrancarlo.

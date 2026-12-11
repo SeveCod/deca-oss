@@ -173,6 +173,10 @@ class Settings(BaseSettings):
     # un GET cada 5 min si no hay ningún problema. Si las tareas se paran o algo falla, el latido falta y el monitor
     # avisa, también sin Telegram. Vacío = sin latido. Lleva un token: no se escribe en los logs.
     heartbeat_url: str = ""
+    # /healthz de la propia app, que ``vigilar`` consulta cada 5 min: si no da 200, avisa y corta el latido (así un
+    # solo control externo, el de HEARTBEAT_URL, cubre la app y las tareas). En Docker, el servicio ``tareas`` lo
+    # fija en http://app:8010/healthz. Vacío = no se comprueba.
+    app_healthz_url: str = "http://127.0.0.1:8010/healthz"
     # Certificado X.509 público (PEM) de la copia completa cifrada diaria (``backup-externo``: BD + PDF + fotos +
     # terceros). Vacío = solo la copia de la BD. Con él, ``vigilar`` avisa si la copia completa no se hace.
     backup_externo_certificado: str = ""
@@ -221,7 +225,7 @@ class Settings(BaseSettings):
             raise ValueError(f"tiene que ser una URL que empiece por https:// (o http:// en local): «{v}»")
         return v
 
-    @field_validator("heartbeat_url")
+    @field_validator("heartbeat_url", "app_healthz_url")
     @classmethod
     def _latido_valido(cls, v: str) -> str:
         """Vacío = sin latido. Una URL mala fallaría en silencio cada 5 min: falla al arrancar. El error no la

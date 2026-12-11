@@ -52,6 +52,9 @@ def _avisar_sin_alertas(settings: Settings) -> None:
     if not settings.canales_de_alerta:
         log.warning("Las alertas no salen de la máquina: configura HEARTBEAT_URL (monitor externo) o el bot de "
                     "Telegram (docs/INSTALL.md, «Monitor y alertas»)")
+    elif not settings.heartbeat_url:  # Telegram lo manda vigilar: si se para vigilar (o tareas), nadie avisa
+        log.warning("Sin HEARTBEAT_URL nadie avisa si se paran las tareas o la propia vigilancia: configura un "
+                    "monitor de latidos (docs/INSTALL.md, «Monitor y alertas»)")
     if not settings.backup_externo_certificado.strip():
         log.warning("Sin BACKUP_EXTERNO_CERTIFICADO solo se copia la BD: los PDF archivados (conservación de un año) "
                     "no tienen copia (docs/INSTALL.md, «Copias»)")
