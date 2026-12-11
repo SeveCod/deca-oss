@@ -87,7 +87,7 @@
   </section>
   {% endif %}
 
-  {% if usuario.rol == "oficina" and deca.estado in ("borrador", "generado", "en_ruta") %}
+  {% if usuario.rol == "oficina" and deca.estado in ESTADOS_ANULABLES %}
   <details class="tarjeta">
     <summary>Anular este DeCA</summary>
     <form method="post" action="/decas/{{ deca.id }}/anular" class="formulario">

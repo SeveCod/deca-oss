@@ -8,7 +8,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Añadido
 - Latido para un monitor externo (`HEARTBEAT_URL`): `vigilar` lo manda cada 5 minutos si no hay fallos de la
   máquina. Si el cron o el servicio `tareas` se paran (antes `/healthz` seguía en 200 y nadie se enteraba), o la
-  lectura, la tarea diaria o las copias fallan, el monitor avisa, también sin Telegram. `estado` (línea
+  lectura, la tarea diaria o las copias fallan, el monitor avisa, también sin Telegram. `vigilar` avisa además si
+  la cola de avisos de Telegram lleva más de 30 min sin avanzar (`telegram-cola` no corre). `estado` (línea
   `alertas:`) y el arranque avisan si las alertas no salen de la máquina. docs/INSTALL.md, «Monitor y alertas».
 - Copia completa cifrada diaria con `BACKUP_EXTERNO_CERTIFICADO`: el cron de ejemplo y el servicio `tareas` lanzan
   `backup-externo` cada día (sin certificado no hace nada; `estado` y el arranque avisan de que los PDF archivados
@@ -22,8 +23,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Docker: el servicio `app` monta también el volumen de copias (`/backups`); antes una copia lanzada con
   `docker compose exec app` acababa en un volumen anónimo y `estado` la daba por buena.
 - Los errores de configuración ya no repiten el valor rechazado (podía ser un secreto).
-- Interno: los estados desde los que se modifica un DeCA están en una constante (`ESTADOS_MODIFICABLES`) que usan
-  el servicio, las rutas y el botón del detalle (antes, la lista copiada en 4 sitios). La revisión de un
+- Interno: los estados desde los que se modifica o anula un DeCA y los que no son documentos están en constantes
+  (`ESTADOS_MODIFICABLES`, `ESTADOS_ANULABLES`, `ESTADOS_SIN_DOCUMENTO`) que usan el servicio, las rutas, el bot y
+  la plantilla del detalle (antes, listas copiadas a mano). La revisión de un
   formulario ilegible ya no filtra los errores del art. 6 buscando palabras en el mensaje.
 - Docs: `FORWARDED_ALLOW_IPS` sí lo lee la unidad systemd de ejemplo (CONFIGURACION.md decía lo contrario).
 - Cabeceras `X-Content-Type-Options: nosniff` y `Referrer-Policy: same-origin` desde la propia app (antes solo con

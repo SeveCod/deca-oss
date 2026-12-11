@@ -261,3 +261,14 @@ def test_el_bucle_de_compose_no_repite_las_tareas_del_dia() -> None:
     guion = "".join(yaml.safe_load((RAIZ / "docker-compose.yml").read_text("utf-8"))["services"]["tareas"]["command"])
     for orden in ("tarea-diaria", "backup --destino", "backup-externo --destino"):
         assert re.search(rf"python -m deca {orden}[^&]*--una-vez-al-dia &&", guion), orden
+
+
+def test_backup_externo_una_vez_al_dia_no_repite(entorno: Path, tmp_path: Path, certificado: tuple[Path, Path],
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BACKUP_EXTERNO_CERTIFICADO", str(certificado[1]))
+    destino = tmp_path / "externo"
+    assert cli.main(["backup-externo", "--destino", str(destino), "--una-vez-al-dia"]) == 0
+    assert cli.main(["backup-externo", "--destino", str(destino), "--una-vez-al-dia"]) == 0
+    conn = sqlite3.connect(entorno / "deca.sqlite")  # el fichero no sirve: dos en el mismo segundo se llaman igual
+    assert conn.execute("SELECT COUNT(*) FROM auditoria WHERE accion = ?", (ACCION_COPIA_COMPLETA,)).fetchone()[0] == 1
+    conn.close()
