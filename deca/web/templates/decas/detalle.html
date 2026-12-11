@@ -35,7 +35,7 @@
     {% if deca.estado == "generado" %}
     <form method="post" action="/decas/{{ deca.id }}/en-ruta"><button class="boton grande" type="submit">En ruta</button></form>
     {% endif %}
-    {% if deca.estado in ("generado", "en_ruta") %}
+    {% if deca.estado in ESTADOS_MODIFICABLES %}
     <a class="boton grande secundario" href="/decas/{{ deca.id }}/modificar">Modificar</a>
     {% endif %}
   </div>

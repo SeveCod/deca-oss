@@ -4,6 +4,7 @@ si falla no se toca nada, y un fallo tras el pull dice cómo volver a la versió
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -127,3 +128,10 @@ def test_avisa_si_el_codigo_no_es_de_root(entorno: dict[str, Path]) -> None:
 def test_con_el_codigo_de_root_no_avisa(entorno: dict[str, Path]) -> None:
     r, _ = _desplegar(entorno, dueno="root")
     assert r.returncode == 0 and "puede modificar" not in r.stderr
+
+
+def test_las_pistas_de_deploy_usan_env_bajo_sudo() -> None:
+    """``sudo -u X VAR=valor orden`` lo rechaza la política por defecto de sudo (ce967ee): hace falta ``env``."""
+    texto = (Path(__file__).parent.parent / "deploy" / "deploy.sh").read_text(encoding="utf-8")
+    malas = [x for x in texto.splitlines() if re.search(r"sudo -u \S+ (?!env )[A-Z_]+=", x)]
+    assert not malas, malas

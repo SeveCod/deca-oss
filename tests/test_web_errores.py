@@ -34,6 +34,8 @@ def test_fallo_de_disco_o_bd_da_pagina_503(
     r = oficina.get("/decas")
     assert r.status_code == 503 and "text/html" in r.headers["content-type"]
     assert "base de datos ocupada" in r.text and "Content-Security-Policy" in r.headers
+    # Un fallo a mitad de una transacción puede haber guardado algo: la página no lo niega (df34f24)
+    assert "No se ha guardado" not in r.text
 
 
 def test_error_inesperado_da_pagina_500(oficina: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,4 +132,30 @@ def test_el_log_de_un_error_no_lleva_el_token_de_la_ruta(
     monkeypatch.setattr(fichas, "cargador_por_enlace", falla)
     with TestClient(create_app(settings), base_url="https://testserver", raise_server_exceptions=False) as c:
         assert c.get("/c/token-secreto-de-prueba").status_code in (500, 503)
+    assert "token-secreto-de-prueba" not in caplog.text and "/c/***" in caplog.text
+
+
+def test_el_log_de_un_error_de_dominio_no_lleva_el_token_de_la_ruta(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """El manejador de ``DecaError`` también registra la ruta: con el secreto tapado."""
+    from deca.services import fichas
+
+    def falla(*a: object, **kw: object) -> None:
+        raise decas.DecaError("fallo de dominio")
+
+    monkeypatch.setattr(fichas, "cargador_por_enlace", falla)
+    with TestClient(create_app(settings), base_url="https://testserver", raise_server_exceptions=False) as c:
+        assert c.get("/c/token-secreto-de-prueba").status_code == 409
+    assert "token-secreto-de-prueba" not in caplog.text and "/c/***" in caplog.text
+
+
+def test_el_log_de_un_post_de_otro_origen_no_lleva_el_token(
+    settings: Settings, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """El webhook de Telegram queda fuera de esta regla (no es un navegador); ``/c/<token>`` no."""
+    with TestClient(create_app(settings), base_url="https://testserver") as c:
+        r = c.post("/c/token-secreto-de-prueba",
+                   headers={"Origin": "https://otro.example.com", "Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
     assert "token-secreto-de-prueba" not in caplog.text and "/c/***" in caplog.text

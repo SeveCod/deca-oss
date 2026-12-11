@@ -20,7 +20,7 @@ RestartSec=5s
 # Los PDF públicos se escriben con chmod 0644 explícito para que nginx los sirva; los directorios
 # de la ruta hasta data/public se preparan a mano con 711/755 (docs/INSTALL.md).
 UMask=0027
-# Endurecimiento (no verificado en esta copia del repo con un systemd real: comprueba que arranca tras copiarla).
+# Endurecimiento (verificado arrancando con systemd real en un contenedor Debian, audit-360 2026-12-11).
 # La app solo escribe en /opt/deca/data y /opt/deca/logs; el sistema queda de solo lectura y /home inaccesible.
 NoNewPrivileges=true
 PrivateTmp=true

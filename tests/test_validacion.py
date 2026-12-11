@@ -10,7 +10,7 @@ import pytest
 
 from deca.config import PLACEHOLDER, Settings
 from deca.models import DecaForm, EnvioForm, Usuario
-from deca.services import decas
+from deca.services import decas, fichas
 
 ENVIO_OK = {"origen": "Puerto de Vigo", "destino": "O Porriño", "naturaleza": "Pescado", "peso_kg": 1000}
 
@@ -118,3 +118,17 @@ def test_peso_con_punto_de_miles_se_lee_en_kg(texto: str, kg: float) -> None:
     from deca.models import EnvioForm
 
     assert EnvioForm(origen="a", destino="b", naturaleza="c", peso_kg=texto).peso_kg == kg
+
+
+def test_validar_art6_sin_cargador_no_juzga_el_cargador(conn: sqlite3.Connection, settings: Settings,
+                                                         usuario_oficina: Usuario, hacer_form) -> None:  # type: ignore[no-untyped-def]
+    """La revisión de un formulario ilegible no sabe el cargador elegido: sin él no se dan sus errores, pero sí
+    los demás (antes se filtraban buscando «cargador» y «fecha» en el texto del mensaje)."""
+    borrador = decas.crear_borrador(conn, hacer_form(), usuario_oficina, settings)
+    deca = borrador.model_copy(update={"matricula_tractora": ""})
+    cargador_malo = fichas.obtener_cargador(conn, deca.cargador_id).model_copy(
+        update={"razon_social": "", "domicilio": "Calle → 1"})
+    con = decas.validar_art6(deca, [], cargador_malo)
+    sin = decas.validar_art6(deca, [], None)
+    assert any("cargador" in e for e in con) and not any("cargador" in e.lower() for e in sin)
+    assert "Falta la matrícula del vehículo (tractora)" in sin and "El DeCA necesita al menos un envío" in sin

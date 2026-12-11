@@ -179,9 +179,7 @@ def _leer_formulario(datos: FormData, usuario: Usuario) -> tuple[Valores, DecaFo
     return v, form, errores
 
 
-def _errores_previos(
-    conn: sqlite3.Connection, deca: Deca, v: Valores, errores_formato: list[str]
-) -> list[str]:
+def _errores_previos(deca: Deca, v: Valores, errores_formato: list[str]) -> list[str]:
     """Si el formulario no se pudo construir, completa la lista con lo que diría el art. 6 sobre el
     resto de datos (envíos, matrícula) para que la persona lo arregle todo de una vez."""
     envios = []
@@ -192,9 +190,8 @@ def _errores_previos(
             continue
         envios.append(Envio(id=0, deca_id=deca.id, orden=i, **ef.model_dump()))
     provisional = deca.model_copy(update={"matricula_tractora": v.matricula_tractora.strip()})
-    cargador = fichas.obtener_cargador(conn, deca.cargador_id)
-    extra = [e for e in decas.validar_art6(provisional, envios, cargador)
-             if "fecha" not in e.lower() and "cargador" not in e.lower()]
+    # Sin cargador: el del formulario no se pudo leer y el guardado puede no ser el que la persona eligió
+    extra = decas.validar_art6(provisional, envios, None)
     return errores_formato + [e for e in extra if e not in errores_formato]
 
 
@@ -480,7 +477,7 @@ def _guardar_borrador(
     v, form, errores = _leer_formulario(datos, usuario)
     if form is None:
         return _pintar_form(request, conn, settings, usuario, deca, v, modo="editar",
-                            errores=_errores_previos(conn, deca, v, errores))
+                            errores=_errores_previos(deca, v, errores))
     try:
         nuevas = captura.guardar_formulario(conn, deca.id, form, usuario, v.ultima_foto)
     except decas.ValidacionError as e:
@@ -635,7 +632,7 @@ def modificar_form(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     deca, envios, _ = _obtener_visible(conn, deca_id, usuario)
-    if deca.estado not in ("generado", "en_ruta"):
+    if deca.estado not in decas.ESTADOS_MODIFICABLES:
         return redir(f"/decas/{deca_id}", "no_modificable")
     return _pintar_form(request, conn, settings, usuario, deca,
                         _valores_desde_bd(deca, envios, deca.cargador_id), modo="modificar")
@@ -650,14 +647,14 @@ def modificar(
     datos: FormData = Depends(leer_form),
 ) -> Response:
     deca, _, _ = _obtener_visible(conn, deca_id, usuario)
-    if deca.estado not in ("generado", "en_ruta"):
+    if deca.estado not in decas.ESTADOS_MODIFICABLES:
         return redir(f"/decas/{deca_id}", "no_modificable")
     v, form, errores = _leer_formulario(datos, usuario)
     if not v.motivo:
         errores.insert(0, "El motivo de la modificación es obligatorio")
     if form is None or errores:
         if form is None:
-            errores = _errores_previos(conn, deca, v, errores)
+            errores = _errores_previos(deca, v, errores)
         return _pintar_form(request, conn, settings, usuario, deca, v, modo="modificar", errores=errores)
     try:
         nuevo = decas.modificar(conn, settings, deca_id, form, v.motivo, usuario)

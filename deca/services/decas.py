@@ -42,6 +42,11 @@ from deca.tiempo import a_madrid, ahora_utc, iso_utc
 log = logging.getLogger(__name__)
 
 
+# Desde estos estados un DeCA se corrige con ``modificar()`` (versión nueva). Lo usan el servicio, las rutas y la
+# plantilla del detalle: una sola lista para que el botón y la regla no diverjan.
+ESTADOS_MODIFICABLES: tuple[EstadoDeca, ...] = ("generado", "en_ruta")
+
+
 class DecaError(Exception):
     """Error de dominio del DeCA."""
 
@@ -382,15 +387,18 @@ def _no_imprimible(texto: str | None) -> str:
     return " ".join(dict.fromkeys(malos))
 
 
-def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador) -> list[str]:
-    """Datos mínimos del art. 6 de la Orden FOM/2861/2012. ``[]`` = se puede generar."""
+def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador | None) -> list[str]:
+    """Datos mínimos del art. 6 de la Orden FOM/2861/2012. ``[]`` = se puede generar.
+
+    ``cargador=None`` omite lo del cargador: la revisión de un formulario que no se pudo leer no sabe cuál es."""
     errores: list[str] = []
-    if not (cargador.razon_social or "").strip():
-        errores.append("Falta la razón social del cargador contractual")
-    if not (cargador.nif or "").strip():
-        errores.append("Falta el NIF del cargador contractual")
-    if not (cargador.domicilio or "").strip():
-        errores.append("Falta el domicilio del cargador contractual")
+    if cargador is not None:
+        if not (cargador.razon_social or "").strip():
+            errores.append("Falta la razón social del cargador contractual")
+        if not (cargador.nif or "").strip():
+            errores.append("Falta el NIF del cargador contractual")
+        if not (cargador.domicilio or "").strip():
+            errores.append("Falta el domicilio del cargador contractual")
 
     if not (deca.transportista_razon_social or "").strip() or deca.transportista_razon_social == PLACEHOLDER:
         errores.append("Falta la razón social del transportista en la configuración")
@@ -419,9 +427,11 @@ def validar_art6(deca: Deca, envios: list[Envio], cargador: Cargador) -> list[st
             if len(getattr(e, campo) or "") > MAX_TEXTO_ENVIO:
                 errores.append(f"Envío {i}: {nombre} supera los {MAX_TEXTO_ENVIO} caracteres")
 
-    textos = [
+    textos = [] if cargador is None else [
         ("razón social del cargador", cargador.razon_social), ("NIF del cargador", cargador.nif),
         ("domicilio del cargador", cargador.domicilio),
+    ]
+    textos += [
         ("razón social del transportista", deca.transportista_razon_social),
         ("NIF del transportista", deca.transportista_nif),
         ("domicilio del transportista", deca.transportista_domicilio),
@@ -825,7 +835,7 @@ def modificar(
     try:
         with transaccion(conn):
             anterior, _, _ = obtener(conn, deca_id)
-            _exigir_estado(anterior, ("generado", "en_ruta"), "modificar")
+            _exigir_estado(anterior, ESTADOS_MODIFICABLES, "modificar")
             antes = instantanea(conn, deca_id)
             razon, nif, domicilio = _transportista(settings)
             ahora = iso_utc(ahora_utc())
