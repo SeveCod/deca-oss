@@ -157,7 +157,7 @@ def test_healthz_falla_si_la_bd_no_responde(client: TestClient, settings: Settin
     for f in (settings.db_path.with_name(settings.db_path.name + s) for s in ("-wal", "-shm")):
         f.unlink(missing_ok=True)
     r = client.get("/healthz")
-    assert r.status_code == 503 and r.json() == {"ok": False}
+    assert r.status_code == 503 and r.json() == {"ok": False, "motivo": "bd"}
 
 
 def test_healthz_falla_con_503_si_el_disco_no_deja_abrir_la_bd(
@@ -171,4 +171,4 @@ def test_healthz_falla_con_503_si_el_disco_no_deja_abrir_la_bd(
 
     monkeypatch.setattr(routes_publico.db, "connect", sin_permiso)
     r = client.get("/healthz")
-    assert r.status_code == 503 and r.json() == {"ok": False}
+    assert r.status_code == 503 and r.json() == {"ok": False, "motivo": "bd"}

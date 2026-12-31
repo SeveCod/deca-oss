@@ -54,8 +54,8 @@ Sin clave de OpenRouter la app funciona igual: la foto queda como prueba y los d
 - **Exportación opcional** `GET /api/viajes` (JSON, token Bearer) para un programa de gestión propio.
 - **Copias**: copia diaria de la BD y copia completa cifrada diaria (BD, PDF y fotos) con un certificado X.509
   para llevarla fuera; `republicar` rehace las URL públicas tras restaurarla.
-- **Alertas**: `vigilar` avisa por Telegram de fallos (lectura, tareas o copias paradas) y manda un latido a un
-  monitor externo (`HEARTBEAT_URL`) mientras todo va bien.
+- **Alertas**: `vigilar` avisa por Telegram de fallos (app caída o con una ráfaga de errores, lectura, tareas,
+  copias o cola de avisos paradas) y manda un latido a un monitor externo (`HEARTBEAT_URL`) mientras todo va bien.
 
 ## Arranque rápido con Docker
 

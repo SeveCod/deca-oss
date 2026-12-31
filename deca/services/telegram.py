@@ -397,8 +397,7 @@ def decas_de_hoy(conn: sqlite3.Connection, settings: Settings, usuario: Usuario 
     if usuario is not None and usuario.rol == "conductor":
         return decas.del_conductor(conn, usuario.id, hoy)  # la misma lista que su pantalla de la web
     # Cronológico: el más reciente al final del mensaje (pedido por oficina, 2026-11-23).
-    return sorted((d for d in decas.buscar(conn, desde=hoy, hasta=hoy) if d.estado not in ("borrador", "sustituido")),
-                  key=lambda d: (d.fecha_transporte, d.id))
+    return sorted(decas.emitidos_del_dia(conn, hoy), key=lambda d: (d.fecha_transporte, d.id))
 
 
 def texto_hoy(conn: sqlite3.Connection, settings: Settings, usuario: Usuario | None) -> str:

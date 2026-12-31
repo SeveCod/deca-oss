@@ -140,7 +140,7 @@ _REGLAS = {"lectura": lectura_fallida, "reintentos": reintentos, "tarea_diaria":
 _ESPERAS_MIN = {"tarea_diaria": ESPERA_TAREAS_MIN, "copia": ESPERA_TAREAS_MIN, "copia_completa": ESPERA_TAREAS_MIN}
 # Fallos de la máquina, no de personas: mientras salte alguna no hay latido. Los reintentos de un conductor o un
 # login frenado no son «la app está mal» y no deben levantar la alerta del monitor.
-_SIN_LATIDO = {"lectura", "tarea_diaria", "copia", "copia_completa", "cola"}
+_SIN_LATIDO = {"app", "lectura", "tarea_diaria", "copia", "copia_completa", "cola"}
 LATIDO_TIMEOUT_S = 10.0
 
 
@@ -175,6 +175,34 @@ def latir(settings: Settings) -> bool:
     return True
 
 
+def _motivo(r: httpx.Response) -> str:
+    try:
+        datos = r.json()
+    except ValueError:
+        return ""
+    return str(datos.get("motivo", "")) if isinstance(datos, dict) else ""
+
+
+def app_caida(settings: Settings) -> str | None:
+    """La propia app no responde en ``APP_HEALTHZ_URL`` (caída, BD ilegible o ráfaga de 5xx: 503). Sin URL, no se
+    mira."""
+    if not settings.app_healthz_url:
+        return None
+    try:
+        with httpx.Client(timeout=LATIDO_TIMEOUT_S) as client:
+            r = client.get(settings.app_healthz_url)
+        if r.status_code == 200:
+            return None
+        if r.status_code == 503 and _motivo(r) == "errores":
+            return ("La app está dando errores (varios 500/503 en 15 min): mira su log; si estaban emitiendo, "
+                    "comprueba que los DeCA se guardaron.")
+        motivo = f"HTTP {r.status_code}"
+    except httpx.HTTPError as e:
+        motivo = type(e).__name__
+    return (f"La app no responde ({motivo} en /healthz): los conductores no pueden emitir. Revisa el servicio de "
+            "la app y su log.")
+
+
 def _avisado_hace_poco(conn: sqlite3.Connection, clave: str, ahora: datetime) -> bool:
     fila = conn.execute(
         "SELECT 1 FROM auditoria WHERE accion = ? AND fecha_hora >= ? AND json_extract(despues_json, '$.clave') = ?",
@@ -192,10 +220,10 @@ def vigilar(conn: sqlite3.Connection, settings: Settings, ahora: datetime | None
     enviados: list[str] = []
     chats: list[str] | None = None
     problemas = False
-    for clave, regla in _REGLAS.items():
-        if clave == "copia_completa" and not settings.backup_externo_certificado.strip():
-            continue
-        mensaje = regla(conn, ahora)
+    resultados = [("app", app_caida(settings))] + [
+        (clave, regla(conn, ahora)) for clave, regla in _REGLAS.items()
+        if clave != "copia_completa" or settings.backup_externo_certificado.strip()]
+    for clave, mensaje in resultados:
         problemas = problemas or (mensaje is not None and clave in _SIN_LATIDO)
         if mensaje is None or _avisado_hace_poco(conn, clave, ahora):
             continue

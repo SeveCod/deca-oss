@@ -395,7 +395,7 @@ def test_filtro_access_log_tapa_el_secreto(caplog: pytest.LogCaptureFixture) -> 
         ("127.0.0.1:5000", "POST", f"/telegram/webhook/{SECRETO}?x=1", "1.1", 200), None,
     )
     assert filtro.filter(registro) is True
-    assert registro.getMessage() == '127.0.0.1:5000 - "POST /telegram/webhook/***?x=1 HTTP/1.1" 200'
+    assert registro.getMessage() == '127.0.0.1:5000 - "POST /telegram/webhook/***?x=*** HTTP/1.1" 200'
     otro = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1,
                              f"GET /telegram/webhook/{SECRETO} y /decas/1", None, None)
     filtro.filter(otro)

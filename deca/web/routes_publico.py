@@ -10,6 +10,8 @@ import hashlib
 import logging
 import re
 import sqlite3
+import time
+from collections import deque
 from contextlib import closing
 from pathlib import Path
 
@@ -160,16 +162,39 @@ def ejemplar_cargador_pdf(
     )
 
 
+# Ráfaga de 5xx: la cuenta va en memoria (un solo proceso de uvicorn), no en la BD ni en disco, que son justo lo
+# que falla en un 503. /healthz la delata y ``vigilar`` (APP_HEALTHZ_URL) avisa y corta el latido.
+RAFAGA_ERRORES = 5
+RAFAGA_VENTANA_S = 15 * 60
+_errores_5xx: deque[float] = deque(maxlen=RAFAGA_ERRORES)
+
+
+def anotar_error_5xx(ahora: float | None = None) -> None:
+    _errores_5xx.append(time.monotonic() if ahora is None else ahora)
+
+
+def olvidar_errores_5xx() -> None:
+    _errores_5xx.clear()
+
+
+def rafaga_de_errores(ahora: float | None = None) -> bool:
+    """``RAFAGA_ERRORES`` respuestas 5xx en los últimos ``RAFAGA_VENTANA_S`` segundos."""
+    ahora = time.monotonic() if ahora is None else ahora
+    return len(_errores_5xx) == RAFAGA_ERRORES and ahora - _errores_5xx[0] <= RAFAGA_VENTANA_S
+
+
 @router.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz(settings: Settings = Depends(get_settings)) -> JSONResponse:
-    """Público: solo dice si la app responde y puede leer su BD (503 si no; el detalle, al log). Versión y
-    configuración, con ``python -m deca estado``."""
+    """Público: solo dice si la app responde, puede leer su BD y no está dando errores en ráfaga (503 si no, con un
+    motivo fijo; el detalle, al log). Versión y configuración, con ``python -m deca estado``."""
     try:
         with closing(db.connect(settings)) as conn:
             conn.execute("SELECT 1 FROM usuarios LIMIT 1").fetchall()
     except (sqlite3.Error, OSError) as e:  # BD dañada o carpeta de datos inaccesible
         log.error("healthz: la BD no responde: %s", e)
-        return JSONResponse({"ok": False}, status_code=503)
+        return JSONResponse({"ok": False, "motivo": "bd"}, status_code=503)
+    if rafaga_de_errores():
+        return JSONResponse({"ok": False, "motivo": "errores"}, status_code=503)
     return JSONResponse({"ok": True})
 
 

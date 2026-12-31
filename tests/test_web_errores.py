@@ -159,3 +159,35 @@ def test_el_log_de_un_post_de_otro_origen_no_lleva_el_token(
                    headers={"Origin": "https://otro.example.com", "Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
     assert "token-secreto-de-prueba" not in caplog.text and "/c/***" in caplog.text
+
+
+@pytest.mark.parametrize("error", [RuntimeError("fallo interno"), sqlite3.OperationalError("database is locked")])
+def test_una_rafaga_de_5xx_tira_healthz(oficina: TestClient, monkeypatch: pytest.MonkeyPatch,
+                                        error: Exception) -> None:
+    """Los 500/503 repetidos solo iban al log: ahora /healthz da 503 (motivo fijo, sin detalle) y ``vigilar``
+    avisa y corta el latido. Se cuentan en memoria: la BD y el disco son justo lo que falla en un 503."""
+    from deca.web import routes_publico
+
+    def falla(*a: object, **kw: object) -> None:
+        raise error
+
+    monkeypatch.setattr(decas, "buscar", falla)
+    assert (routes_publico.RAFAGA_ERRORES, routes_publico.RAFAGA_VENTANA_S) == (5, 15 * 60)  # lo que dice la doc
+    for _ in range(4):
+        assert oficina.get("/decas").status_code >= 500
+    assert oficina.get("/healthz").status_code == 200  # uno suelto (o cuatro) no es una ráfaga
+    assert oficina.get("/decas").status_code >= 500
+    r = oficina.get("/healthz")
+    assert r.status_code == 503 and r.json() == {"ok": False, "motivo": "errores"}
+    # Pasada la ventana, vuelve a 200 sin reiniciar la app
+    ahora = routes_publico._errores_5xx[-1] + routes_publico.RAFAGA_VENTANA_S + 1
+    assert not routes_publico.rafaga_de_errores(ahora)
+    assert routes_publico.rafaga_de_errores(routes_publico._errores_5xx[-1])
+
+
+def test_los_4xx_no_cuentan_como_rafaga(oficina: TestClient) -> None:
+    from deca.web import routes_publico
+
+    for _ in range(routes_publico.RAFAGA_ERRORES + 2):
+        assert oficina.get("/decas/abc").status_code == 404
+    assert oficina.get("/healthz").status_code == 200

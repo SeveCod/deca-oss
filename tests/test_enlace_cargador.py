@@ -110,6 +110,17 @@ def test_access_log_tapa_el_token() -> None:
     assert token not in registro.getMessage() and "/c/***/7.pdf" in registro.getMessage()
 
 
+def test_access_log_tapa_los_valores_de_la_query() -> None:
+    """El filtro del listado viaja por GET (``/decas?matricula=…``): la matrícula no va al log de accesos."""
+    filtro = FiltroRutasSecretas()
+    args: tuple[Any, ...] = ("127.0.0.1:5000", "GET", "/decas?matricula=0000AAA&desde=2026-12-01&estado=", "1.1", 200)
+    registro = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d', args, None)
+    filtro.filter(registro)
+    mensaje = registro.getMessage()
+    assert "0000AAA" not in mensaje and "2026-12-01" not in mensaje
+    assert "/decas?matricula=***&desde=***&estado=***" in mensaje
+
+
 def test_el_enlace_del_cargador_no_sirve_lo_purgado(
     client: TestClient, conn: sqlite3.Connection, settings: Settings,  # noqa: F811
     cargador: Cargador, deca_generado: Callable[..., Deca],

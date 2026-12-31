@@ -48,12 +48,13 @@ def _purgar(conn: sqlite3.Connection, settings: Settings, ahora: datetime) -> in
     La fila ``decas`` (con ``hash_pdf``) y la auditoría se conservan siempre.
     """
     limite = iso_utc(restar_meses(ahora, settings.meses_retencion))
+    marcas = ",".join("?" * len(decas.ESTADOS_FINALIZADOS))
     filas = conn.execute(
-        f"SELECT id, ruta_pdf, uuid_url FROM decas d WHERE estado IN ('entregado','anulado','sustituido')"
+        f"SELECT id, ruta_pdf, uuid_url FROM decas d WHERE estado IN ({marcas})"
         f" AND {_FIN_SERVICIO} < ?"
         f" AND (ruta_pdf IS NOT NULL OR EXISTS (SELECT 1 FROM envios e WHERE e.deca_id = d.id)"
         f"      OR EXISTS (SELECT 1 FROM fotos f WHERE f.deca_id = d.id))",
-        (limite,),
+        (*decas.ESTADOS_FINALIZADOS, limite),
     ).fetchall()
     for fila in filas:
         deca_id = fila["id"]
